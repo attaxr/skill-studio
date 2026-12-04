@@ -1,0 +1,92 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.5rem;
+  --background: oklch(0.975 0.004 240);
+  --foreground: oklch(0.23 0.02 250);
+  --card: oklch(0.995 0.002 240);
+  --muted: oklch(0.94 0.006 240);
+  --muted-foreground: oklch(0.47 0.02 250);
+  --border: oklch(0.885 0.008 240);
+  --input: oklch(0.885 0.008 240);
+  --primary: oklch(0.43 0.11 250);
+  --primary-foreground: oklch(0.99 0.002 240);
+  --ring: oklch(0.56 0.12 250);
+  --destructive: oklch(0.52 0.19 27);
+  --warning: oklch(0.82 0.14 80);
+  --warning-foreground: oklch(0.3 0.07 70);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+.skill-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 70vh;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.skill-editor .cm-editor {
+  flex: 1;
+  font-size: 0.875rem;
+}
+
+.skill-editor .cm-editor.cm-focused {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.skill-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.65;
+}
+
+.skill-editor .cm-content {
+  padding-block: 1rem;
+}
+
+.skill-editor .cm-gutters {
+  border-right: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.skill-editor .cm-activeLine,
+.skill-editor .cm-activeLineGutter {
+  background: color-mix(in oklch, var(--primary) 6%, transparent);
+}

@@ -1,0 +1,121 @@
+import type { AnalysisCategory, DimensionScore, Finding, ScoreDeduction, Severity } from './types';
+
+interface DeductionRule {
+  label: string;
+  ruleIds: string[];
+  perFinding: number;
+  max: number;
+}
+
+interface Dimension {
+  id: AnalysisCategory;
+  label: string;
+  rules: DeductionRule[];
+}
+
+const SEVERITY_DEDUCTIONS: Record<Severity, { label: string; perFinding: number; max: number }> = {
+  error: { label: 'Frontmatter errors', perFinding: 15, max: 60 },
+  warning: { label: 'Frontmatter warnings', perFinding: 5, max: 25 },
+  suggestion: { label: 'Frontmatter suggestions', perFinding: 2, max: 6 },
+};
+
+const DIMENSIONS: readonly Dimension[] = [
+  {
+    id: 'clarity',
+    label: 'Writing clarity',
+    rules: [
+      { label: 'Filler words', ruleIds: ['filler'], perFinding: 1.5, max: 12 },
+      { label: 'Verbose phrasing', ruleIds: ['verbose-phrase', 'verbose-sentence'], perFinding: 2, max: 16 },
+      { label: 'Vague wording', ruleIds: ['vague-wording'], perFinding: 1, max: 12 },
+      { label: 'Generic introductions', ruleIds: ['generic-intro'], perFinding: 4, max: 12 },
+      { label: 'Closing summaries', ruleIds: ['closing-summary'], perFinding: 3, max: 9 },
+      { label: 'Artificial-sounding language', ruleIds: ['artificial-language'], perFinding: 1.5, max: 12 },
+    ],
+  },
+  {
+    id: 'instructions',
+    label: 'Instruction quality',
+    rules: [
+      { label: 'Hedged instructions', ruleIds: ['hedged-instruction'], perFinding: 2, max: 12 },
+      { label: 'Conflicting requirements', ruleIds: ['conflict'], perFinding: 8, max: 24 },
+      { label: 'No trigger conditions', ruleIds: ['missing-trigger'], perFinding: 15, max: 15 },
+      { label: 'No workflow section', ruleIds: ['missing-workflow'], perFinding: 8, max: 8 },
+      { label: 'No concrete examples', ruleIds: ['no-examples'], perFinding: 6, max: 6 },
+    ],
+  },
+  {
+    id: 'redundancy',
+    label: 'Redundancy',
+    rules: [{ label: 'Repeated sentences', ruleIds: ['repeated-sentence'], perFinding: 4, max: 20 }],
+  },
+  {
+    id: 'structure',
+    label: 'Structure',
+    rules: [
+      { label: 'Missing top-level heading', ruleIds: ['missing-h1'], perFinding: 6, max: 6 },
+      { label: 'Skipped heading levels', ruleIds: ['heading-skip'], perFinding: 3, max: 9 },
+      { label: 'Empty sections', ruleIds: ['empty-section'], perFinding: 3, max: 9 },
+      { label: 'Duplicate headings', ruleIds: ['duplicate-heading'], perFinding: 3, max: 6 },
+      { label: 'Document length', ruleIds: ['long-document'], perFinding: 5, max: 10 },
+    ],
+  },
+  {
+    id: 'grammar',
+    label: 'Grammar and mechanics',
+    rules: [
+      { label: 'Spelling', ruleIds: ['spelling'], perFinding: 2, max: 12 },
+      { label: 'Grammar', ruleIds: ['repeated-word', 'article', 'could-of', 'contraction'], perFinding: 2, max: 12 },
+      {
+        label: 'Spacing and punctuation',
+        ruleIds: ['double-space', 'space-punctuation', 'missing-space', 'sentence-case'],
+        perFinding: 1,
+        max: 8,
+      },
+      { label: 'Terminology', ruleIds: ['terminology'], perFinding: 1, max: 6 },
+    ],
+  },
+  { id: 'frontmatter', label: 'Frontmatter validity', rules: [] },
+  {
+    id: 'overlap',
+    label: 'Knowledge overlap',
+    rules: [{ label: 'General knowledge passages', ruleIds: ['general-knowledge'], perFinding: 4, max: 40 }],
+  },
+];
+
+function roundPoints(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function frontmatterDeductions(findings: Finding[]): ScoreDeduction[] {
+  const deductions: ScoreDeduction[] = [];
+  for (const severity of ['error', 'warning', 'suggestion'] as const) {
+    const count = findings.filter((finding) => finding.category === 'frontmatter' && finding.severity === severity).length;
+    if (count === 0) continue;
+    const rule = SEVERITY_DEDUCTIONS[severity];
+    deductions.push({ label: rule.label, count, points: Math.min(rule.max, roundPoints(count * rule.perFinding)) });
+  }
+  return deductions;
+}
+
+export function scoreDimensions(findings: Finding[]): DimensionScore[] {
+  return DIMENSIONS.map((dimension) => {
+    const deductions: ScoreDeduction[] =
+      dimension.id === 'frontmatter'
+        ? frontmatterDeductions(findings)
+        : dimension.rules.flatMap((rule) => {
+            const count = findings.filter(
+              (finding) => finding.category === dimension.id && rule.ruleIds.includes(finding.rule),
+            ).length;
+            if (count === 0) return [];
+            return [{ label: rule.label, count, points: Math.min(rule.max, roundPoints(count * rule.perFinding)) }];
+          });
+
+    const total = deductions.reduce((sum, deduction) => sum + deduction.points, 0);
+    return {
+      id: dimension.id,
+      label: dimension.label,
+      score: Math.max(0, Math.round(100 - total)),
+      deductions,
+    };
+  });
+}
