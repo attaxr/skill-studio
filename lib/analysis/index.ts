@@ -1,40 +1,90 @@
-import { buildDocumentModel } from './document';
+import type { AiFinding } from './types';
 import { analyzeFrontmatter } from './frontmatter-rules';
 import { analyzeGrammar } from './grammar-rules';
+import { analyzeLinguistics } from './linguistic-rules';
+import { buildDocumentModel } from './document';
 import { analyzeOverlap } from './overlap-rules';
 import { scoreDimensions } from './scoring';
+import { analyzeSlop } from './slop-rules';
 import { analyzeStructure } from './structure-rules';
 import { analyzeWriting } from './writing-rules';
-import type { AnalysisReport, Finding } from './types';
+import type { AnalysisCategory, AnalysisReport, Finding, FindingKind, TextFix } from './types';
 
-export type { AnalysisReport, Finding } from './types';
+export type { AiFinding, AnalysisReport, Confidence, Finding, FindingKind, Severity, TextFix } from './types';
 
 const EXCERPT_LENGTH = 120;
 
-function clip(value: string): string {
-  return value.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_LENGTH);
+function clip(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > EXCERPT_LENGTH ? `${flat.slice(0, EXCERPT_LENGTH - 1)}…` : flat;
 }
 
-export function analyzeSkill(text: string, folderName: string): AnalysisReport {
+function defaultKind(category: AnalysisCategory): FindingKind {
+  return category === 'grammar' || category === 'frontmatter' || category === 'structure' ? 'objective' : 'subjective';
+}
+
+function hasRange(finding: Finding): finding is Finding & { from: number; to: number } {
+  return finding.from !== undefined && finding.to !== undefined && finding.to > finding.from;
+}
+
+export function findingKey(finding: Pick<Finding, 'rule' | 'from' | 'excerpt' | 'title'>): string {
+  return [finding.rule, finding.from ?? '', finding.excerpt ?? finding.title].join('|');
+}
+
+function locateQuote(text: string, quote: string): { from: number; to: number } | null {
+  const needle = quote.trim();
+  if (needle.length === 0) return null;
+  const from = text.indexOf(needle);
+  return from < 0 ? null : { from, to: from + needle.length };
+}
+
+function aiToFinding(text: string, finding: AiFinding): Finding {
+  const range = locateQuote(text, finding.quote);
+  const original = range ? text.slice(range.from, range.to) : '';
+  const hasRewrite = range !== null && finding.replacement.trim() !== '' && finding.replacement !== original;
+  const fix: TextFix | undefined = range && hasRewrite
+    ? { from: range.from, to: range.to, original, insert: finding.replacement, label: 'Apply suggested rewrite' }
+    : undefined;
+
+  return {
+    id: '',
+    category: finding.category,
+    rule: `ai-${finding.category}`,
+    severity: finding.severity,
+    title: finding.title,
+    explanation: finding.explanation,
+    suggestion: finding.suggestion,
+    from: range?.from,
+    to: range?.to,
+    fix,
+    kind: finding.kind,
+    confidence: finding.confidence,
+    source: 'ai',
+  };
+}
+
+export function analyzeSkill(text: string, folderName: string, aiFindings: readonly AiFinding[] = []): AnalysisReport {
   const model = buildDocumentModel(text, folderName);
   const overlap = analyzeOverlap(model);
 
-  const collected = [
+  const collected: Finding[] = [
     ...analyzeFrontmatter(model),
     ...analyzeGrammar(model),
+    ...analyzeLinguistics(model),
+    ...analyzeSlop(model),
     ...analyzeWriting(model),
     ...analyzeStructure(model),
     ...overlap.findings,
+    ...aiFindings.map((finding) => aiToFinding(text, finding)),
   ];
 
   const findings: Finding[] = collected
-    .map((finding) => {
-      const hasRange = finding.from !== undefined && finding.to !== undefined && finding.to > finding.from;
-      return {
-        ...finding,
-        excerpt: hasRange ? clip(text.slice(finding.from, finding.to)) : undefined,
-      };
-    })
+    .map((finding) => ({
+      ...finding,
+      excerpt: hasRange(finding) ? clip(text.slice(finding.from, finding.to)) : undefined,
+      kind: finding.kind ?? defaultKind(finding.category),
+      source: finding.source ?? 'rule',
+    }))
     .sort((a, b) => (a.from ?? -1) - (b.from ?? -1))
     .map((finding, index) => ({ ...finding, id: `${index}-${finding.rule}` }));
 

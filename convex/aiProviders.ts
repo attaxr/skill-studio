@@ -1,0 +1,193 @@
+import { ConvexError, v } from 'convex/values';
+import type { Doc, Id } from './_generated/dataModel';
+import { internal } from './_generated/api';
+import { action, internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { openSecret, sealSecret } from '../lib/security/vault';
+import {
+  API_KEY_MAX_LENGTH,
+  checkBaseUrl,
+  isProviderKind,
+  LABEL_MAX_LENGTH,
+  MODEL_MAX_LENGTH,
+  PROVIDER_PRESETS,
+  type ProviderKind,
+} from '../lib/ai/providers';
+
+const PROBE_TIMEOUT_MS = 10_000;
+const ANTHROPIC_VERSION = '2023-06-01';
+const MASKED_KEY_HINT_LENGTH = 4;
+
+function toPublicProvider(row: Doc<'aiProviders'>) {
+  return {
+    id: row._id,
+    kind: row.kind,
+    label: row.label,
+    baseUrl: row.baseUrl,
+    model: row.model ?? null,
+    keyHint: row.keyHint,
+    lastTest: row.lastTest ?? null,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export const list = query({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query('aiProviders').collect();
+    return rows.sort((a, b) => a.createdAt - b.createdAt).map(toPublicProvider);
+  },
+});
+
+export const readProvider = internalQuery({
+  args: { id: v.id('aiProviders') },
+  handler: async (ctx, { id }) => ctx.db.get(id),
+});
+
+export const writeProvider = internalMutation({
+  args: {
+    id: v.optional(v.id('aiProviders')),
+    kind: v.string(),
+    label: v.string(),
+    baseUrl: v.string(),
+    model: v.optional(v.string()),
+    ciphertext: v.string(),
+    iv: v.string(),
+    keyHint: v.string(),
+  },
+  handler: async (ctx, { id, ...fields }) => {
+    const now = Date.now();
+    if (id) {
+      await ctx.db.patch(id, { ...fields, updatedAt: now, lastTest: undefined });
+      return id;
+    }
+    return ctx.db.insert('aiProviders', { ...fields, createdAt: now, updatedAt: now });
+  },
+});
+
+export const recordTest = internalMutation({
+  args: { id: v.id('aiProviders'), ok: v.boolean(), message: v.string() },
+  handler: async (ctx, { id, ok, message }) => {
+    const existing = await ctx.db.get(id);
+    if (!existing) return;
+    await ctx.db.patch(id, { lastTest: { ok, message, testedAt: Date.now() } });
+  },
+});
+
+export const save = action({
+  args: {
+    id: v.optional(v.id('aiProviders')),
+    kind: v.string(),
+    label: v.string(),
+    baseUrl: v.string(),
+    model: v.optional(v.string()),
+    apiKey: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<Id<'aiProviders'>> => {
+    if (!isProviderKind(args.kind)) throw new ConvexError('Choose a provider from the list.');
+    const preset = PROVIDER_PRESETS[args.kind];
+
+    const label = args.label.trim();
+    if (!label || label.length > LABEL_MAX_LENGTH) {
+      throw new ConvexError(`Enter a name up to ${LABEL_MAX_LENGTH} characters.`);
+    }
+
+    const url = checkBaseUrl(args.baseUrl.trim() || preset.baseUrl);
+    if (!url.ok) throw new ConvexError(url.message);
+
+    const model = args.model?.trim() || undefined;
+    if (model && model.length > MODEL_MAX_LENGTH) {
+      throw new ConvexError(`Model names can be up to ${MODEL_MAX_LENGTH} characters.`);
+    }
+    if (preset.modelRequired && !model) throw new ConvexError('Enter the model name this router should use.');
+
+    const apiKey = args.apiKey?.trim() ?? '';
+    if (apiKey.length > API_KEY_MAX_LENGTH) throw new ConvexError('That API key is too long.');
+
+    let sealed: { ciphertext: string; iv: string };
+    let keyHint: string;
+    if (apiKey) {
+      sealed = await sealSecret(apiKey);
+      keyHint = apiKey.length > MASKED_KEY_HINT_LENGTH * 2 ? apiKey.slice(-MASKED_KEY_HINT_LENGTH) : '';
+    } else {
+      if (!args.id) throw new ConvexError('Enter an API key for this provider.');
+      const existing = await ctx.runQuery(internal.aiProviders.readProvider, { id: args.id });
+      if (!existing) throw new ConvexError('That provider no longer exists.');
+      sealed = { ciphertext: existing.ciphertext, iv: existing.iv };
+      keyHint = existing.keyHint;
+    }
+
+    return ctx.runMutation(internal.aiProviders.writeProvider, {
+      id: args.id,
+      kind: args.kind,
+      label,
+      baseUrl: url.value,
+      model,
+      keyHint,
+      ...sealed,
+    });
+  },
+});
+
+export const remove = mutation({
+  args: { id: v.id('aiProviders') },
+  handler: async (ctx, { id }) => {
+    await ctx.db.delete(id);
+  },
+});
+
+async function probeProvider(
+  provider: Doc<'aiProviders'>,
+  apiKey: string,
+): Promise<{ ok: boolean; message: string }> {
+  const preset = PROVIDER_PRESETS[provider.kind as ProviderKind];
+  const headers: Record<string, string> =
+    preset.protocol === 'anthropic'
+      ? { 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION }
+      : { authorization: `Bearer ${apiKey}` };
+
+  let response: Response;
+  try {
+    response = await fetch(`${provider.baseUrl}/models`, {
+      headers,
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+  } catch {
+    return { ok: false, message: 'Could not reach the base URL. Check the address and try again.' };
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    return { ok: false, message: 'The provider rejected this API key.' };
+  }
+  if (response.status === 404) {
+    return {
+      ok: false,
+      message: 'This base URL does not list models. Check the path; the key is saved but not verified.',
+    };
+  }
+  if (!response.ok) return { ok: false, message: `The provider responded with HTTP ${response.status}.` };
+
+  const body = (await response.json().catch(() => null)) as { data?: Array<{ id?: unknown }> } | null;
+  const modelIds = Array.isArray(body?.data)
+    ? body.data.map((model) => model.id).filter((id): id is string => typeof id === 'string')
+    : [];
+
+  if (provider.model && modelIds.length > 0 && !modelIds.includes(provider.model)) {
+    return { ok: true, message: `Connected, but ${provider.model} is not in this provider's model list.` };
+  }
+  return {
+    ok: true,
+    message: modelIds.length > 0 ? `Connected. ${modelIds.length} models available.` : 'Connected.',
+  };
+}
+
+export const test = action({
+  args: { id: v.id('aiProviders') },
+  handler: async (ctx, { id }) => {
+    const provider = await ctx.runQuery(internal.aiProviders.readProvider, { id });
+    if (!provider) throw new ConvexError('That provider no longer exists.');
+    const apiKey = await openSecret({ ciphertext: provider.ciphertext, iv: provider.iv });
+    const result = await probeProvider(provider, apiKey);
+    await ctx.runMutation(internal.aiProviders.recordTest, { id, ...result });
+    return result;
+  },
+});

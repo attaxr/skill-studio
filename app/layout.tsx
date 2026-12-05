@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { AppShell } from '@/components/app-shell/app-shell';
+import { ConvexClientProvider } from '@/components/providers/convex-provider';
 import './globals.css';
 
 const geistSans = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
@@ -21,7 +23,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} bg-background`}>
-      <body className="font-sans text-foreground antialiased">{children}</body>
+      <body className="font-sans text-foreground antialiased">
+        <ConvexClientProvider>
+          <AppShell>{children}</AppShell>
+        </ConvexClientProvider>
+      </body>
     </html>
   );
 }
