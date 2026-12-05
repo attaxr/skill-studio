@@ -2,6 +2,14 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
 export default defineSchema({
+  categories: defineTable({
+    name: v.string(),
+    order: v.number(),
+    createdAt: v.number(),
+  })
+    .index('by_name', ['name'])
+    .index('by_order', ['order']),
+
   skills: defineTable({
     slug: v.string(),
     name: v.string(),
@@ -9,9 +17,12 @@ export default defineSchema({
     content: v.string(),
     updatedAt: v.number(),
     aiReviewedAt: v.optional(v.number()),
+    categoryId: v.optional(v.id('categories')),
+    importedFrom: v.optional(v.string()),
   })
     .index('by_slug', ['slug'])
-    .index('by_updated', ['updatedAt']),
+    .index('by_updated', ['updatedAt'])
+    .index('by_category', ['categoryId']),
 
   skillVersions: defineTable({
     skillId: v.id('skills'),
@@ -40,5 +51,11 @@ export default defineSchema({
   })
     .index('by_skill', ['skillId'])
     .index('by_skill_key', ['skillId', 'key']),
-});
 
+  githubConnections: defineTable({
+    login: v.string(),
+    ciphertext: v.string(),
+    iv: v.string(),
+    connectedAt: v.number(),
+  }),
+});

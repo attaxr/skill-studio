@@ -7,6 +7,9 @@ export interface SkillSummary {
   name: string;
   description: string;
   updatedAt: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  importedFrom: string | null;
 }
 
 export interface SkillDocument extends SkillSummary {

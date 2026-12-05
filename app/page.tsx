@@ -1,5 +1,5 @@
-import { SkillStudio } from '@/components/skill-studio/skill-studio';
+import { SkillsLibrary } from '@/components/skill-library/skills-library';
 
 export default function Page() {
-  return <SkillStudio />;
+  return <SkillsLibrary />;
 }

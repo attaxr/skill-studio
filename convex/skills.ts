@@ -9,13 +9,16 @@ const MAX_NAME_LENGTH = 100;
 const VERSIONS_KEPT = 50;
 const UNTITLED = 'Untitled skill';
 
-function toSummary(skill: Doc<'skills'>) {
+function toSummary(skill: Doc<'skills'>, categoryName: string | null) {
   return {
     id: skill._id,
     slug: skill.slug,
     name: skill.name,
     description: skill.description,
     updatedAt: new Date(skill.updatedAt).toISOString(),
+    categoryId: skill.categoryId ?? null,
+    categoryName,
+    importedFrom: skill.importedFrom ?? null,
   };
 }
 
@@ -83,7 +86,12 @@ export const list = query({
   args: {},
   handler: async (ctx) => {
     const skills = await ctx.db.query('skills').withIndex('by_updated').order('desc').collect();
-    return skills.map(toSummary);
+    const categoryNames = new Map(
+      (await ctx.db.query('categories').collect()).map((category) => [category._id, category.name]),
+    );
+    return skills.map((skill) =>
+      toSummary(skill, skill.categoryId ? (categoryNames.get(skill.categoryId) ?? null) : null),
+    );
   },
 });
 
@@ -91,7 +99,13 @@ export const get = query({
   args: { id: v.id('skills') },
   handler: async (ctx, { id }) => {
     const skill = await ctx.db.get(id);
-    return skill ? { ...toSummary(skill), content: skill.content, aiReviewedAt: skill.aiReviewedAt ?? null } : null;
+    if (!skill) return null;
+    const category = skill.categoryId ? await ctx.db.get(skill.categoryId) : null;
+    return {
+      ...toSummary(skill, category?.name ?? null),
+      content: skill.content,
+      aiReviewedAt: skill.aiReviewedAt ?? null,
+    };
   },
 });
 

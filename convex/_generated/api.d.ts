@@ -9,6 +9,9 @@
  */
 
 import type * as analyses from "../analyses.js";
+import type * as categories from "../categories.js";
+import type * as github from "../github.js";
+import type * as imports from "../imports.js";
 import type * as recommendations from "../recommendations.js";
 import type * as skills from "../skills.js";
 
@@ -20,6 +23,9 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   analyses: typeof analyses;
+  categories: typeof categories;
+  github: typeof github;
+  imports: typeof imports;
   recommendations: typeof recommendations;
   skills: typeof skills;
 }>;
