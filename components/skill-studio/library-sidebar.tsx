@@ -40,10 +40,10 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
   }
 
   return (
-    <aside className="flex flex-col gap-6 border-b border-border bg-card p-4 lg:sticky lg:top-0 lg:h-dvh lg:border-b-0 lg:border-r">
+    <aside className="flex flex-col gap-4 border-b border-border bg-card px-4 py-4 lg:sticky lg:top-0 lg:h-dvh lg:gap-6 lg:border-r lg:border-b-0 lg:py-6">
       <div className="flex flex-col gap-1">
         <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">Skill Studio</p>
-        <p className="text-sm text-muted-foreground">Write and check SKILL.md files for agents.</p>
+        <p className="hidden text-sm text-muted-foreground lg:block">Write and check SKILL.md files for agents.</p>
       </div>
 
       <form onSubmit={handleCreate} className="flex flex-col gap-2">
@@ -57,7 +57,7 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
             onChange={(event) => setName(event.target.value)}
             placeholder="e.g. Incident summaries"
             maxLength={100}
-            className={fieldInput}
+            className={cn(fieldInput, 'min-w-0 flex-1')}
           />
           <button type="submit" disabled={isCreating || !name.trim()} className={buttonPrimary}>
             Create
@@ -70,21 +70,21 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
         )}
       </form>
 
-      <nav aria-label="Skills" className="min-h-0 flex-1 overflow-y-auto">
+      <nav aria-label="Skills" className="min-h-0 lg:flex-1 lg:overflow-y-auto">
         {skills.length === 0 ? (
           <p className="text-sm text-muted-foreground">No skills yet.</p>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:p-0">
             {skills.map((skill) => {
               const isActive = skill.id === activeId;
               return (
-                <li key={skill.id}>
+                <li key={skill.id} className="shrink-0 lg:shrink">
                   <button
                     type="button"
                     aria-current={isActive ? 'true' : undefined}
                     onClick={() => onSelect(skill.id)}
                     className={cn(
-                      'flex w-full flex-col gap-0.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted',
+                      'flex min-h-11 w-44 flex-col justify-center gap-0.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-muted lg:w-full',
                       isActive && 'bg-muted ring-1 ring-primary/40',
                     )}
                   >
@@ -98,7 +98,7 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
         )}
       </nav>
 
-      {root && <p className="font-mono text-[11px] break-all text-muted-foreground">Library: {root}</p>}
+      {root && <p className="hidden font-mono text-[11px] break-all text-muted-foreground lg:block">Library: {root}</p>}
     </aside>
   );
 }

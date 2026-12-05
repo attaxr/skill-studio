@@ -1,12 +1,27 @@
 import type { TextChange } from '@/lib/editing/changes';
 
+export type EditorMode = 'edit' | 'preview';
+
+export interface TextSelection {
+  from: number;
+  to: number;
+  text: string;
+}
+
+export type ApplyStatus = 'applied' | 'stale' | 'empty';
+
 export interface EditorActions {
-  focusRange: (from: number, to?: number) => void;
-  applyChanges: (changes: TextChange[]) => void;
+  applyChanges(changes: TextChange[]): ApplyStatus;
 }
 
 export interface SectionActions {
-  move: (headingFrom: number, direction: 'up' | 'down') => void;
-  remove: (headingFrom: number) => void;
-  add: (title: string) => void;
+  move(headingFrom: number, direction: 'up' | 'down'): void;
+  remove(headingFrom: number): void;
+  add(title: string): void;
 }
+
+export type AiReviewState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'done'; reviewedText: string; count: number }
+  | { status: 'error'; message: string };

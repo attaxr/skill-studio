@@ -7,7 +7,8 @@ export type AnalysisCategory =
   | 'structure'
   | 'grammar'
   | 'frontmatter'
-  | 'overlap';
+  | 'overlap'
+  | 'style';
 
 export interface TextFix {
   from: number;
@@ -16,6 +17,12 @@ export interface TextFix {
   insert: string;
   label: string;
 }
+
+export type Confidence = 'high' | 'medium' | 'low';
+
+export type FindingKind = 'objective' | 'subjective';
+
+export type FindingSource = 'rule' | 'ai';
 
 export interface Finding {
   id: string;
@@ -29,6 +36,9 @@ export interface Finding {
   to?: number;
   excerpt?: string;
   fix?: TextFix;
+  kind?: FindingKind;
+  confidence?: Confidence;
+  source?: FindingSource;
 }
 
 export interface OutlineItem {
@@ -87,4 +97,16 @@ export interface AnalysisReport {
   outline: OutlineItem[];
   sections: SectionProfile[];
   frontmatter: FrontmatterStatus;
+}
+
+export interface AiFinding {
+  category: 'clarity' | 'instructions' | 'redundancy' | 'structure' | 'style';
+  severity: Severity;
+  kind: FindingKind;
+  confidence: Confidence;
+  title: string;
+  explanation: string;
+  suggestion: string;
+  quote: string;
+  replacement: string;
 }

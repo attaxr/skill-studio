@@ -11,7 +11,7 @@ export function SkillStudio() {
   const activeId = selectedId ?? library?.skills[0]?.id ?? null;
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
       <LibrarySidebar
         skills={library?.skills ?? []}
         activeId={activeId}

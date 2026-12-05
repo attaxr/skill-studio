@@ -30,6 +30,7 @@ const DIMENSIONS: readonly Dimension[] = [
       { label: 'Generic introductions', ruleIds: ['generic-intro'], perFinding: 4, max: 12 },
       { label: 'Closing summaries', ruleIds: ['closing-summary'], perFinding: 3, max: 9 },
       { label: 'Artificial-sounding language', ruleIds: ['artificial-language'], perFinding: 1.5, max: 12 },
+      { label: 'AI review: clarity', ruleIds: ['ai-clarity'], perFinding: 3, max: 15 },
     ],
   },
   {
@@ -41,12 +42,16 @@ const DIMENSIONS: readonly Dimension[] = [
       { label: 'No trigger conditions', ruleIds: ['missing-trigger'], perFinding: 15, max: 15 },
       { label: 'No workflow section', ruleIds: ['missing-workflow'], perFinding: 8, max: 8 },
       { label: 'No concrete examples', ruleIds: ['no-examples'], perFinding: 6, max: 6 },
+      { label: 'AI review: instructions', ruleIds: ['ai-instructions'], perFinding: 4, max: 20 },
     ],
   },
   {
     id: 'redundancy',
     label: 'Redundancy',
-    rules: [{ label: 'Repeated sentences', ruleIds: ['repeated-sentence'], perFinding: 4, max: 20 }],
+    rules: [
+      { label: 'Repeated sentences', ruleIds: ['repeated-sentence'], perFinding: 4, max: 20 },
+      { label: 'AI review: redundancy', ruleIds: ['ai-redundancy'], perFinding: 3, max: 12 },
+    ],
   },
   {
     id: 'structure',
@@ -57,6 +62,24 @@ const DIMENSIONS: readonly Dimension[] = [
       { label: 'Empty sections', ruleIds: ['empty-section'], perFinding: 3, max: 9 },
       { label: 'Duplicate headings', ruleIds: ['duplicate-heading'], perFinding: 3, max: 6 },
       { label: 'Document length', ruleIds: ['long-document'], perFinding: 5, max: 10 },
+      { label: 'AI review: structure', ruleIds: ['ai-structure'], perFinding: 3, max: 9 },
+    ],
+  },
+  {
+    id: 'style',
+    label: 'Natural writing',
+    rules: [
+      {
+        label: 'AI-style phrasing',
+        ruleIds: ['slop-phrase', 'slop-chatty-opener', 'slop-contrast', 'slop-copula'],
+        perFinding: 2,
+        max: 16,
+      },
+      { label: 'Repetitive sentence openers', ruleIds: ['slop-repeated-opener'], perFinding: 3, max: 9 },
+      { label: 'Em dash density', ruleIds: ['slop-dashes'], perFinding: 2, max: 4 },
+      { label: 'Passive voice', ruleIds: ['passive-voice'], perFinding: 6, max: 6 },
+      { label: 'Repeated vocabulary', ruleIds: ['repeated-vocabulary'], perFinding: 2, max: 4 },
+      { label: 'AI review: style', ruleIds: ['ai-style'], perFinding: 3, max: 15 },
     ],
   },
   {
