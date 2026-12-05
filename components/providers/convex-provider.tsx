@@ -1,12 +1,25 @@
 'use client';
 
 import { ConvexProvider, ConvexReactClient } from 'convex/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
-const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
-const convex = convexUrl ? new ConvexReactClient(convexUrl) : null;
+function getAbsoluteConvexUrl(): string | null {
+  const value = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (!value) return null;
+  try {
+    new URL(value);
+    return value;
+  } catch {
+    return null;
+  }
+}
 
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
+  const [convex] = useState(() => {
+    const url = getAbsoluteConvexUrl();
+    return url ? new ConvexReactClient(url) : null;
+  });
+
   if (!convex) {
     return (
       <main className="flex min-h-dvh items-center justify-center p-6">
