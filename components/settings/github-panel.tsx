@@ -5,7 +5,7 @@ import type { GitHubRepository } from '@/lib/github/api';
 import { useGithubActions, useGithubStatus } from '@/lib/hooks/use-library';
 import { errorMessage } from '@/lib/hooks/use-skills';
 import { buttonDanger, buttonPrimary, buttonSecondary, fieldInput } from '@/components/skill-studio/ui-classes';
-import { ImportProgress, ImportReport, summariseResults, type ImportSummary } from './import-report';
+import { ImportProgress, ImportReport, summariseResults, type ImportSummary } from '@/components/skill-library/import-report';
 
 const TOKEN_SETTINGS_URL = 'https://github.com/settings/personal-access-tokens/new';
 

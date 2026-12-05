@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { useCategories, useGithubStatus } from '@/lib/hooks/use-library';
@@ -7,13 +8,18 @@ import { errorMessage, useSkillLibrary, useSkillMutations } from '@/lib/hooks/us
 import { buttonPrimary, buttonSecondary, fieldInput } from '@/components/skill-studio/ui-classes';
 import { CategoryManager } from './category-manager';
 import { GithubLogo } from './github-logo';
-import { GithubPanel } from './github-panel';
 import { ImportPanel } from './import-panel';
 import { SkillsTable } from './skills-table';
 
-type Panel = 'import' | 'github' | 'categories';
+type Panel = 'create' | 'import' | 'categories';
 const ALL_CATEGORIES = 'all';
 const UNCATEGORISED = 'none';
+
+const PANEL_LABELS: Record<Panel, string> = {
+  create: 'New skill',
+  import: 'Import skills',
+  categories: 'Categories',
+};
 
 function EmptyLibrary({ onError }: { onError: (message: string) => void }) {
   const { seedStarters } = useSkillMutations();
@@ -85,14 +91,23 @@ export function SkillsLibrary() {
     skills === undefined ? 'Loading skills…' : `${skills.length} skill${skills.length === 1 ? '' : 's'} in your library`;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 md:py-10">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 md:py-10">
+      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="flex flex-col gap-1">
           <p className="font-mono text-xs uppercase tracking-wide text-muted-foreground">Skill Studio</p>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Skills</h1>
           <p className="text-sm text-muted-foreground">{countLabel}</p>
         </div>
-        <div role="group" aria-label="Library tools" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Library tools" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap md:justify-end">
+          <button
+            type="button"
+            aria-expanded={panel === 'create'}
+            aria-controls="library-panel"
+            onClick={() => togglePanel('create')}
+            className={buttonPrimary}
+          >
+            New skill
+          </button>
           <button
             type="button"
             aria-expanded={panel === 'import'}
@@ -102,16 +117,10 @@ export function SkillsLibrary() {
           >
             Import skills
           </button>
-          <button
-            type="button"
-            aria-expanded={panel === 'github'}
-            aria-controls="library-panel"
-            onClick={() => togglePanel('github')}
-            className={buttonSecondary}
-          >
+          <Link href="/settings#github" className={buttonSecondary}>
             <GithubLogo />
-            {isConnected ? `GitHub: @${github?.login}` : 'Connect GitHub'}
-          </button>
+            {isConnected ? `@${github?.login}` : 'Connect GitHub'}
+          </Link>
           <button
             type="button"
             aria-expanded={panel === 'categories'}
@@ -125,9 +134,31 @@ export function SkillsLibrary() {
       </header>
 
       {panel && (
-        <section id="library-panel" aria-label={panel === 'import' ? 'Import skills' : panel === 'github' ? 'GitHub' : 'Categories'} className="rounded-lg border border-border bg-muted/40 p-4 md:p-6">
+        <section
+          id="library-panel"
+          aria-label={PANEL_LABELS[panel]}
+          className="rounded-lg border border-border bg-muted/40 p-4 md:p-6"
+        >
+          {panel === 'create' && (
+            <form onSubmit={handleCreate} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <label htmlFor="new-skill" className="text-sm font-medium text-foreground">
+                  Skill name
+                </label>
+                <input
+                  id="new-skill"
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  placeholder="e.g. Incident summaries"
+                  className={fieldInput}
+                />
+              </div>
+              <button type="submit" disabled={!newName.trim()} className={`${buttonPrimary} w-full sm:w-auto`}>
+                Create skill
+              </button>
+            </form>
+          )}
           {panel === 'import' && <ImportPanel />}
-          {panel === 'github' && <GithubPanel />}
           {panel === 'categories' && <CategoryManager categories={categoryOptions} />}
         </section>
       )}
@@ -143,62 +174,42 @@ export function SkillsLibrary() {
           Your skills
         </h2>
 
-        <div className="flex flex-wrap items-end gap-3">
-          <form onSubmit={handleCreate} className="flex min-w-0 flex-1 flex-wrap items-end gap-2 sm:flex-initial">
-            <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor="new-skill" className="text-xs font-medium text-muted-foreground">
-                New skill
+        {skills && skills.length > 0 && (
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor="skill-search" className="text-sm font-medium text-foreground">
+                Search
               </label>
               <input
-                id="new-skill"
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                placeholder="e.g. Incident summaries"
-                className={`${fieldInput} sm:w-64`}
+                id="skill-search"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Name, id, or description"
+                className={fieldInput}
               />
             </div>
-            <button type="submit" disabled={!newName.trim()} className={buttonPrimary}>
-              Create
-            </button>
-          </form>
-
-          {skills && skills.length > 0 && (
-            <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3 sm:justify-end">
-              <div className="flex min-w-0 flex-col gap-1">
-                <label htmlFor="skill-search" className="text-xs font-medium text-muted-foreground">
-                  Search
-                </label>
-                <input
-                  id="skill-search"
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Name, id, or description"
-                  className={`${fieldInput} sm:w-64`}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor="category-filter" className="text-xs font-medium text-muted-foreground">
-                  Category
-                </label>
-                <select
-                  id="category-filter"
-                  value={categoryFilter}
-                  onChange={(event) => setCategoryFilter(event.target.value)}
-                  className="h-11 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring md:h-9"
-                >
-                  <option value={ALL_CATEGORIES}>All categories</option>
-                  <option value={UNCATEGORISED}>Uncategorised</option>
-                  {categoryOptions.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor="category-filter" className="text-sm font-medium text-foreground">
+                Category
+              </label>
+              <select
+                id="category-filter"
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value)}
+                className={fieldInput}
+              >
+                <option value={ALL_CATEGORIES}>All categories</option>
+                <option value={UNCATEGORISED}>Uncategorised</option>
+                {categoryOptions.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {skills === undefined && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -207,7 +218,7 @@ export function SkillsLibrary() {
         )}
         {skills?.length === 0 && <EmptyLibrary onError={setError} />}
         {skills && skills.length > 0 && visibleSkills.length === 0 && (
-          <p className="rounded-lg border border-border p-6 text-sm text-muted-foreground">
+          <p className="rounded-lg border border-border p-6 text-sm text-pretty text-muted-foreground">
             No skills match these filters.
           </p>
         )}

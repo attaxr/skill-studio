@@ -8,7 +8,7 @@ import {
   toRepository,
   type GitHubRepoResponse,
 } from '../lib/github/api';
-import { openSecret, sealSecret } from '../lib/github/vault';
+import { openSecret, sealSecret } from '../lib/security/vault';
 import {
   batchItems,
   chunked,

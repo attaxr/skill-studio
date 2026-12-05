@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as aiProviders from "../aiProviders.js";
 import type * as analyses from "../analyses.js";
 import type * as categories from "../categories.js";
 import type * as github from "../github.js";
@@ -22,6 +23,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  aiProviders: typeof aiProviders;
   analyses: typeof analyses;
   categories: typeof categories;
   github: typeof github;

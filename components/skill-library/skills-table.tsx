@@ -18,7 +18,7 @@ interface SkillsTableProps {
 }
 
 const SELECT_CLASS =
-  'h-9 max-w-44 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring';
+  'h-11 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-ring lg:h-9 lg:w-44 lg:px-2 lg:text-sm';
 
 function sourceLabel(importedFrom: string | null): string {
   if (!importedFrom) return 'Created';
@@ -51,10 +51,10 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+    <div className="overflow-hidden rounded-lg border border-border">
+      <table className="w-full border-collapse text-left text-sm">
         <caption className="sr-only">Skills in your library</caption>
-        <thead className="bg-muted text-xs uppercase tracking-wide text-muted-foreground">
+        <thead className="sr-only bg-muted text-xs uppercase tracking-wide text-muted-foreground lg:not-sr-only lg:table-header-group">
           <tr>
             <th scope="col" className="px-4 py-3 font-medium">
               Skill
@@ -62,10 +62,10 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
             <th scope="col" className="px-4 py-3 font-medium">
               Category
             </th>
-            <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">
+            <th scope="col" className="px-4 py-3 font-medium">
               Description
             </th>
-            <th scope="col" className="hidden px-4 py-3 font-medium lg:table-cell">
+            <th scope="col" className="px-4 py-3 font-medium">
               Updated
             </th>
             <th scope="col" className="px-4 py-3">
@@ -73,19 +73,20 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
+        <tbody className="block divide-y divide-border lg:table-row-group">
           {skills.map((skill) => (
-            <tr key={skill.id} className="align-top">
-              <th scope="row" className="px-4 py-3 font-normal">
+            <tr key={skill.id} className="flex flex-col gap-3 px-4 py-4 lg:table-row lg:p-0 lg:align-top">
+              <th scope="row" className="block font-normal lg:table-cell lg:px-4 lg:py-3">
                 <span className="block font-medium text-foreground">{skill.name}</span>
-                <span className="block font-mono text-xs text-muted-foreground">{skill.slug}</span>
+                <span className="block break-all font-mono text-xs text-muted-foreground">{skill.slug}</span>
                 <span className="mt-1 inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                   {sourceLabel(skill.importedFrom)}
                 </span>
               </th>
-              <td className="px-4 py-3">
-                <label className="sr-only" htmlFor={`category-${skill.id}`}>
-                  Category for {skill.name}
+              <td className="block lg:table-cell lg:px-4 lg:py-3">
+                <label htmlFor={`category-${skill.id}`} className="mb-1.5 block text-sm font-medium text-foreground lg:sr-only">
+                  Category
+                  <span className="sr-only"> for {skill.name}</span>
                 </label>
                 <select
                   id={`category-${skill.id}`}
@@ -101,14 +102,15 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
                   ))}
                 </select>
               </td>
-              <td className="hidden max-w-md px-4 py-3 text-muted-foreground md:table-cell">
-                <p className="line-clamp-2 leading-relaxed">{skill.description}</p>
+              <td className="block leading-relaxed text-muted-foreground lg:table-cell lg:max-w-sm lg:px-4 lg:py-3">
+                <p className="line-clamp-2">{skill.description}</p>
               </td>
-              <td className="hidden whitespace-nowrap px-4 py-3 text-muted-foreground lg:table-cell">
+              <td className="block text-xs text-muted-foreground lg:table-cell lg:whitespace-nowrap lg:px-4 lg:py-3 lg:text-sm">
+                <span className="lg:hidden">Updated </span>
                 {formatUpdated(skill.updatedAt)}
               </td>
-              <td className="px-4 py-3">
-                <div className="flex justify-end gap-2">
+              <td className="block lg:table-cell lg:px-4 lg:py-3">
+                <div className="grid grid-cols-2 gap-2 lg:flex lg:justify-end">
                   <Link href={`/skills/${skill.id}`} className={buttonSecondary}>
                     Edit
                     <span className="sr-only"> {skill.name}</span>

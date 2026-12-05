@@ -52,6 +52,18 @@ export default defineSchema({
     .index('by_skill', ['skillId'])
     .index('by_skill_key', ['skillId', 'key']),
 
+  aiProviders: defineTable({
+    kind: v.string(),
+    label: v.string(),
+    baseUrl: v.string(),
+    model: v.optional(v.string()),
+    ciphertext: v.string(),
+    iv: v.string(),
+    keyHint: v.string(),
+    lastTest: v.optional(v.object({ ok: v.boolean(), message: v.string(), testedAt: v.number() })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }),
   githubConnections: defineTable({
     login: v.string(),
     ciphertext: v.string(),
