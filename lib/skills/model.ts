@@ -3,6 +3,7 @@ export const SKILL_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export interface SkillSummary {
   id: string;
+  slug: string;
   name: string;
   description: string;
   updatedAt: string;
@@ -10,12 +11,13 @@ export interface SkillSummary {
 
 export interface SkillDocument extends SkillSummary {
   content: string;
-  path: string;
+  aiReviewedAt: number | null;
 }
 
-export interface SkillLibrary {
-  skills: SkillSummary[];
-  root: string;
+export interface SkillVersion {
+  id: string;
+  content: string;
+  createdAt: string;
 }
 
 export function toSkillId(value: string): string {

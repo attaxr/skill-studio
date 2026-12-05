@@ -3,25 +3,32 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
-import { useSWRConfig } from 'swr';
 import { analyzeSkill, findingKey, type AiFinding, type Finding, type TextFix } from '@/lib/analysis';
 import { applyTextChanges, type TextChange } from '@/lib/editing/changes';
 import { planAddSection, planDeleteSection, planMoveSection } from '@/lib/editing/sections';
 import { requestAiReview } from '@/lib/hooks/use-ai-editing';
-import { SKILLS_KEY, deleteSkill, errorMessage, saveSkillContent, skillKey, useSkillDocument } from '@/lib/hooks/use-skills';
+import { errorMessage, useRecommendations, useSkillDocument, useSkillMutations } from '@/lib/hooks/use-skills';
 import type { SkillDocument } from '@/lib/skills/model';
 import { AnalysisPanel } from './analysis-panel';
 import { EditorToolbar } from './editor-toolbar';
 import { MarkdownPreview } from './markdown-preview';
 import { SelectionAssistant } from './selection-assistant';
 import { SkillEditor } from './skill-editor';
-import type { AiReviewState, EditorActions, EditorMode, SectionActions, TextSelection } from './types';
+import type {
+  AiReviewState,
+  EditorActions,
+  EditorMode,
+  SectionActions,
+  TextSelection,
+} from './types';
 import { buttonDanger, buttonPrimary } from './ui-classes';
 
+const AUTOSAVE_DELAY_MS = 1200;
 const STALE_EDIT_MESSAGE = 'The text changed before this edit could be applied. Select it again and retry.';
 const EDITOR_REGION_ID = 'skill-editor-region';
 
 type LocatedFinding = Finding & { from: number };
+type AiRun = { status: 'idle' } | { status: 'running' } | { status: 'error'; message: string };
 
 const isLocated = (finding: Finding): finding is LocatedFinding => finding.from !== undefined;
 
@@ -31,49 +38,73 @@ interface SkillWorkspaceProps {
 }
 
 export function SkillWorkspace({ skillId, onDeleted }: SkillWorkspaceProps) {
-  const { data: skill, error } = useSkillDocument(skillId);
-
-  if (error) {
-    return (
-      <div role="alert" className="p-6 text-sm text-destructive">
-        {errorMessage(error)}
-      </div>
-    );
-  }
-  if (!skill) {
+  const skill = useSkillDocument(skillId);
+  if (skill === undefined) {
     return (
       <p role="status" className="p-6 text-sm text-muted-foreground">
         Loading skill…
       </p>
     );
   }
-  return <LoadedWorkspace skill={skill} onDeleted={onDeleted} />;
+  if (skill === null) {
+    return (
+      <p role="alert" className="p-6 text-sm text-destructive">
+        {`The skill ${skillId} no longer exists.`}
+      </p>
+    );
+  }
+  return <LoadedWorkspace key={skill.id} skill={skill} onDeleted={onDeleted} />;
 }
 
 function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted: () => void }) {
-  const { mutate } = useSWRConfig();
+  const { saveSkill, removeSkill, replaceAiFindings, dismissFinding, restoreDismissed, recordAnalysis } =
+    useSkillMutations();
+  const recommendations = useRecommendations(skill.id);
+
   const [initialValue] = useState(skill.content);
   const [draft, setDraft] = useState(skill.content);
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [mode, setMode] = useState<EditorMode>('edit');
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [aiFindings, setAiFindings] = useState<readonly AiFinding[]>([]);
-  const [aiReview, setAiReview] = useState<AiReviewState>({ status: 'idle' });
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  const [aiRun, setAiRun] = useState<AiRun>({ status: 'idle' });
   const [issueIndex, setIssueIndex] = useState(0);
   const viewRef = useRef<EditorView | null>(null);
+  const savedContentRef = useRef(skill.content);
+  const saveRef = useRef<() => Promise<void>>(async () => {});
   const deferredDraft = useDeferredValue(draft);
 
+  const aiFindings = useMemo<readonly AiFinding[]>(
+    () =>
+      (recommendations ?? [])
+        .filter((item) => item.source === 'ai' && item.status === 'open')
+        .map((item) => item.finding as AiFinding),
+    [recommendations],
+  );
+  const dismissedKeys = useMemo(
+    () => new Set((recommendations ?? []).filter((item) => item.status === 'dismissed').map((item) => item.key)),
+    [recommendations],
+  );
   const report = useMemo(() => analyzeSkill(draft, skill.id, aiFindings), [draft, skill.id, aiFindings]);
   const findings = useMemo(
-    () => report.findings.filter((finding) => !dismissed.has(findingKey(finding))),
-    [report, dismissed],
+    () => report.findings.filter((finding) => !dismissedKeys.has(findingKey(finding))),
+    [report, dismissedKeys],
   );
   const issues = useMemo(() => findings.filter(isLocated), [findings]);
   const issuePosition = issues.length === 0 ? 0 : Math.min(issueIndex, issues.length - 1) + 1;
   const isDirty = draft !== skill.content;
-  const isStale = aiReview.status === 'done' && aiReview.reviewedText !== draft;
+  const alertMessage = saveError ?? notice;
+
+  const aiState: AiReviewState =
+    aiRun.status === 'running'
+      ? { status: 'running' }
+      : aiRun.status === 'error'
+        ? { status: 'error', message: aiRun.message }
+        : skill.aiReviewedAt === null
+          ? { status: 'idle' }
+          : { status: 'done', count: aiFindings.length };
+  const isStale = skill.aiReviewedAt !== null && Date.parse(skill.updatedAt) > skill.aiReviewedAt;
 
   useEffect(() => {
     if (!isDirty) return;
@@ -84,24 +115,40 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
 
   async function save() {
     const snapshot = draft;
+    if (snapshot === savedContentRef.current) return;
+
     setIsSaving(true);
-    setNotice(null);
+    setSaveError(null);
     try {
-      const summary = await saveSkillContent(skill.id, snapshot);
-      await mutate(skillKey(skill.id), { ...skill, ...summary, content: snapshot }, { revalidate: false });
-      await mutate(SKILLS_KEY);
+      const saved = await saveSkill(skill.id, snapshot);
+      savedContentRef.current = snapshot;
+      await recordAnalysis(skill.id, saved.versionId, analyzeSkill(snapshot, skill.id, aiFindings));
     } catch (caught) {
-      setNotice(errorMessage(caught));
+      setSaveError(errorMessage(caught));
     } finally {
       setIsSaving(false);
     }
   }
 
+  useEffect(() => {
+    saveRef.current = save;
+  });
+
+  useEffect(() => {
+    if (!isDirty || isSaving || saveError) return;
+    const timer = window.setTimeout(() => void saveRef.current(), AUTOSAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, isDirty, isSaving, saveError]);
+
+  function handleDraftChange(value: string) {
+    setDraft(value);
+    if (saveError) setSaveError(null);
+  }
+
   async function remove() {
     if (!window.confirm(`Delete “${skill.name}”? This cannot be undone.`)) return;
     try {
-      await deleteSkill(skill.id);
-      await mutate(SKILLS_KEY);
+      await removeSkill(skill.id);
       onDeleted();
     } catch (caught) {
       setNotice(errorMessage(caught));
@@ -115,14 +162,14 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     }
   }
 
-  function applyWithNotice(changes: TextChange[]) {
-    if (applyChanges(changes) === 'stale') setNotice(STALE_EDIT_MESSAGE);
-  }
-
   function applyChanges(changes: TextChange[]) {
     const view = viewRef.current;
     if (!view || changes.length === 0) return 'empty' as const;
     return applyTextChanges(view, changes).status;
+  }
+
+  function applyWithNotice(changes: TextChange[]) {
+    if (applyChanges(changes) === 'stale') setNotice(STALE_EDIT_MESSAGE);
   }
 
   const editorActions: EditorActions = { applyChanges };
@@ -161,20 +208,30 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   }
 
   async function runAiReview() {
-    const snapshot = draft;
-    setAiReview({ status: 'running' });
+    setAiRun({ status: 'running' });
     try {
-      const { findings: reviewed } = await requestAiReview(snapshot);
-      setAiFindings(reviewed);
-      setDismissed(new Set());
-      setAiReview({ status: 'done', reviewedText: snapshot, count: reviewed.length });
+      const { findings: reviewed } = await requestAiReview(draft);
+      await replaceAiFindings(skill.id, reviewed);
+      setAiRun({ status: 'idle' });
     } catch (caught) {
-      setAiReview({ status: 'error', message: errorMessage(caught) });
+      setAiRun({ status: 'error', message: errorMessage(caught) });
     }
   }
 
-  function dismiss(finding: Finding) {
-    setDismissed((current) => new Set(current).add(findingKey(finding)));
+  async function dismiss(finding: Finding) {
+    try {
+      await dismissFinding(skill.id, finding);
+    } catch (caught) {
+      setNotice(errorMessage(caught));
+    }
+  }
+
+  async function restoreAll() {
+    try {
+      await restoreDismissed(skill.id);
+    } catch (caught) {
+      setNotice(errorMessage(caught));
+    }
   }
 
   const sectionActions: SectionActions = {
@@ -195,14 +252,20 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     <section aria-labelledby="workspace-title" onKeyDown={handleKeyDown} className="flex min-h-dvh min-w-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border px-4 py-3 md:px-6">
         <div className="min-w-0">
-          <p className="truncate font-mono text-xs text-muted-foreground">{skill.id}/SKILL.md</p>
+          <p className="truncate font-mono text-xs text-muted-foreground">{skill.slug}/SKILL.md</p>
           <h1 id="workspace-title" className="truncate text-lg font-semibold tracking-tight">
             {skill.name}
           </h1>
         </div>
         <div className="flex items-center gap-2">
           <span role="status" className="text-xs text-muted-foreground">
-            {isSaving ? 'Saving…' : isDirty ? 'Unsaved changes' : 'All changes saved'}
+            {isSaving
+              ? 'Saving…'
+              : saveError
+                ? 'Not saved'
+                : isDirty
+                  ? 'Unsaved changes'
+                  : 'All changes saved'}
           </span>
           <button type="button" onClick={remove} className={buttonDanger}>
             Delete
@@ -213,9 +276,9 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
         </div>
       </header>
 
-      {notice && (
+      {alertMessage && (
         <p role="alert" className="border-b border-border bg-muted px-4 py-2 text-sm md:px-6">
-          {notice}
+          {alertMessage}
         </p>
       )}
 
@@ -236,7 +299,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
               initialValue={initialValue}
               label={`Editing ${skill.name}`}
               isVisible={mode === 'edit'}
-              onChange={setDraft}
+              onChange={handleDraftChange}
               onSelectionChange={setSelection}
               viewRef={viewRef}
             />
@@ -253,13 +316,13 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
         <AnalysisPanel
           report={report}
           findings={findings}
-          dismissedCount={dismissed.size}
+          dismissedCount={dismissedKeys.size}
           sectionActions={sectionActions}
-          ai={{ state: aiReview, isStale, onRun: runAiReview }}
+          ai={{ state: aiState, isStale, onRun: runAiReview }}
           onApplyFixes={(fixes: TextFix[]) => applyWithNotice(fixes)}
           onShow={showFinding}
           onDismiss={dismiss}
-          onRestore={() => setDismissed(new Set())}
+          onRestore={restoreAll}
         />
       </div>
     </section>

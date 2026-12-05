@@ -37,6 +37,13 @@ interface SkillEditorProps {
 
 export function SkillEditor({ initialValue, label, isVisible, onChange, onSelectionChange, viewRef }: SkillEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const onChangeRef = useRef(onChange);
+  const onSelectionChangeRef = useRef(onSelectionChange);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    onSelectionChangeRef.current = onSelectionChange;
+  });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -57,8 +64,8 @@ export function SkillEditor({ initialValue, label, isVisible, onChange, onSelect
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           EditorView.contentAttributes.of({ 'aria-label': label, autocorrect: 'off', autocapitalize: 'off' }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChange(update.state.doc.toString());
-            if (update.docChanged || update.selectionSet) onSelectionChange(selectionOf(update.state));
+            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged || update.selectionSet) onSelectionChangeRef.current(selectionOf(update.state));
           }),
         ],
       }),
@@ -69,7 +76,7 @@ export function SkillEditor({ initialValue, label, isVisible, onChange, onSelect
       view.destroy();
       viewRef.current = null;
     };
-  }, [initialValue, label, onChange, onSelectionChange, viewRef]);
+  }, [initialValue, label, viewRef]);
 
   useEffect(() => {
     if (isVisible) viewRef.current?.requestMeasure();

@@ -1,0 +1,44 @@
+import { defineSchema, defineTable } from 'convex/server';
+import { v } from 'convex/values';
+
+export default defineSchema({
+  skills: defineTable({
+    slug: v.string(),
+    name: v.string(),
+    description: v.string(),
+    content: v.string(),
+    updatedAt: v.number(),
+    aiReviewedAt: v.optional(v.number()),
+  })
+    .index('by_slug', ['slug'])
+    .index('by_updated', ['updatedAt']),
+
+  skillVersions: defineTable({
+    skillId: v.id('skills'),
+    content: v.string(),
+    createdAt: v.number(),
+  }).index('by_skill', ['skillId']),
+
+  analyses: defineTable({
+    skillId: v.id('skills'),
+    versionId: v.optional(v.id('skillVersions')),
+    overall: v.number(),
+    findingCount: v.number(),
+    errorCount: v.number(),
+    warningCount: v.number(),
+    dimensions: v.array(v.object({ id: v.string(), score: v.number() })),
+    createdAt: v.number(),
+  }).index('by_skill', ['skillId']),
+
+  recommendations: defineTable({
+    skillId: v.id('skills'),
+    key: v.string(),
+    source: v.union(v.literal('rule'), v.literal('ai')),
+    status: v.union(v.literal('open'), v.literal('dismissed')),
+    finding: v.any(),
+    updatedAt: v.number(),
+  })
+    .index('by_skill', ['skillId'])
+    .index('by_skill_key', ['skillId', 'key']),
+});
+

@@ -23,5 +23,5 @@ export interface SectionActions {
 export type AiReviewState =
   | { status: 'idle' }
   | { status: 'running' }
-  | { status: 'done'; reviewedText: string; count: number }
+  | { status: 'done'; count: number }
   | { status: 'error'; message: string };

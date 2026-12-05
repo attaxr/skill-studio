@@ -1,21 +1,21 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { useSWRConfig } from 'swr';
-import { SKILLS_KEY, createSkill, errorMessage } from '@/lib/hooks/use-skills';
+import { errorMessage, useSkillMutations } from '@/lib/hooks/use-skills';
 import type { SkillSummary } from '@/lib/skills/model';
 import { cn } from '@/lib/utils';
 import { buttonPrimary, fieldInput } from './ui-classes';
 
+const SKELETON_ROWS = 2;
+
 interface LibrarySidebarProps {
-  skills: SkillSummary[];
+  skills: SkillSummary[] | undefined;
   activeId: string | null;
-  root: string | undefined;
   onSelect: (id: string) => void;
 }
 
-export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySidebarProps) {
-  const { mutate } = useSWRConfig();
+export function LibrarySidebar({ skills, activeId, onSelect }: LibrarySidebarProps) {
+  const { createSkill } = useSkillMutations();
   const [name, setName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -28,10 +28,9 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
     setIsCreating(true);
     setCreateError(null);
     try {
-      const created = await createSkill(trimmed);
-      await mutate(SKILLS_KEY);
+      const id = await createSkill(trimmed);
       setName('');
-      onSelect(created.id);
+      onSelect(id);
     } catch (error) {
       setCreateError(errorMessage(error));
     } finally {
@@ -60,7 +59,7 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
             className={cn(fieldInput, 'min-w-0 flex-1')}
           />
           <button type="submit" disabled={isCreating || !name.trim()} className={buttonPrimary}>
-            Create
+            {isCreating ? 'Creating…' : 'Create'}
           </button>
         </div>
         {createError && (
@@ -71,7 +70,13 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
       </form>
 
       <nav aria-label="Skills" className="min-h-0 lg:flex-1 lg:overflow-y-auto">
-        {skills.length === 0 ? (
+        {skills === undefined ? (
+          <ul aria-label="Loading skills" className="flex flex-col gap-2">
+            {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+              <li key={index} className="h-11 animate-pulse rounded-md bg-muted" />
+            ))}
+          </ul>
+        ) : skills.length === 0 ? (
           <p className="text-sm text-muted-foreground">No skills yet.</p>
         ) : (
           <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:p-0">
@@ -89,7 +94,7 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
                     )}
                   >
                     <span className="truncate text-sm font-medium">{skill.name}</span>
-                    <span className="truncate font-mono text-xs text-muted-foreground">{skill.id}</span>
+                    <span className="truncate font-mono text-xs text-muted-foreground">{skill.slug}</span>
                   </button>
                 </li>
               );
@@ -97,8 +102,6 @@ export function LibrarySidebar({ skills, activeId, root, onSelect }: LibrarySide
           </ul>
         )}
       </nav>
-
-      {root && <p className="hidden font-mono text-[11px] break-all text-muted-foreground lg:block">Library: {root}</p>}
     </aside>
   );
 }
