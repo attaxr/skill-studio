@@ -11,6 +11,7 @@ import {
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import type { AnalysisReport, Finding, FindingKind, TextFix } from '@/lib/analysis';
 import type { SkillFile } from '@/lib/skills/files';
+import { cn } from '@/lib/utils';
 import { FilesPanel } from './files-panel';
 import { FindingsList } from './findings-list';
 import { OutlinePanel } from './outline-panel';
@@ -84,19 +85,19 @@ export function AnalysisPanel({
         <TabsList aria-label="Analysis" className="sticky top-0 z-10 flex gap-1 bg-background px-3 md:px-4">
           <TabsTab value="issues">
             Issues
-            <TabBadge>{findings.length}</TabBadge>
+            <CountBadge active={tab === 'issues'}>{findings.length}</CountBadge>
           </TabsTab>
           <TabsTab value="outline">
             Outline
-            <TabBadge>{report.outline.length}</TabBadge>
+            <CountBadge active={tab === 'outline'}>{report.outline.length}</CountBadge>
           </TabsTab>
           <TabsTab value="files">
             Files
-            <TabBadge>{bundled.files?.length ?? 0}</TabBadge>
+            <CountBadge active={tab === 'files'}>{bundled.files?.length ?? 0}</CountBadge>
           </TabsTab>
           <TabsTab value="score">
             Score
-            <TabBadge>{report.overall}</TabBadge>
+            <CountBadge active={tab === 'score'}>{report.overall}</CountBadge>
           </TabsTab>
           <TabsIndicator />
         </TabsList>
@@ -114,7 +115,7 @@ export function AnalysisPanel({
               {KIND_FILTERS.map((filter) => (
                 <SegmentedControlItem key={filter.value} value={filter.value}>
                   {filter.label}
-                  <span className="text-xs tabular-nums text-muted-foreground">{counts[filter.value]}</span>
+                  <CountBadge active={kindFilter === filter.value}>{counts[filter.value]}</CountBadge>
                 </SegmentedControlItem>
               ))}
             </SegmentedControl>
@@ -150,11 +151,14 @@ export function AnalysisPanel({
   );
 }
 
-function TabBadge({ children }: { children: number }) {
+function CountBadge({ children, active }: { children: number; active: boolean }) {
   return (
     <span
       data-slot="badge"
-      className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-foreground in-data-[selected]:bg-primary in-data-[selected]:text-primary-foreground"
+      className={cn(
+        'ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums',
+        active ? 'bg-primary text-primary-foreground' : 'bg-foreground/10 text-foreground',
+      )}
     >
       {children}
     </span>
