@@ -1,6 +1,20 @@
 {
   "$schema": "https://fallow.tools/schema.json",
-  "ignorePatterns": ["convex/_generated/**"],
-  "ignoreDependencies": ["postcss-load-config"],
-  "ignoreExports": [{ "file": "app/**/page.tsx", "exports": ["instant"] }]
+  "ignorePatterns": [
+    "convex/_generated/**"
+  ],
+  "ignoreDependencies": [
+    "postcss-load-config"
+  ],
+  "ignoreExports": [
+    {
+      "file": "app/**/page.tsx",
+      "exports": [
+        "instant"
+      ]
+    }
+  ],
+  "entry": [
+    "tests/**/*.bench.ts"
+  ]
 }

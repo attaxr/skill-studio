@@ -256,7 +256,7 @@ export function buildDocumentModel(text: string, folderName: string): DocumentMo
 
 const TOKEN = /[a-z]{3,}/g;
 
-export function contentTokens(text: string): Set<string> {
+function contentTokens(text: string): Set<string> {
   const tokens = new Set<string>();
   for (const { value: word } of matchesOf(text.toLowerCase(), TOKEN)) {
     if (STOPWORDS.has(word)) continue;

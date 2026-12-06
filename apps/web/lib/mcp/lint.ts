@@ -25,7 +25,7 @@ export interface LintFilter {
   maxFindings?: number;
 }
 
-export interface SlimFinding {
+interface SlimFinding {
   key: string;
   rule: string;
   category: AnalysisCategory;
