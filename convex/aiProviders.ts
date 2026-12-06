@@ -1,7 +1,7 @@
 import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { internal } from './_generated/api';
-import { action, internalMutation, internalQuery, mutation, query } from './_generated/server';
+import { action, internalMutation, internalQuery, mutation, query, type ActionCtx } from './_generated/server';
 import { openSecret, sealSecret } from '../lib/security/vault';
 import {
   API_KEY_MAX_LENGTH,
@@ -96,6 +96,41 @@ export const recordTest = internalMutation({
   },
 });
 
+interface ProviderInput {
+  kind: string;
+  label: string;
+  baseUrl: string;
+  model?: string;
+  apiKey?: string;
+}
+
+/** The trimmed settings, or the first error a person needs to fix. */
+function checkProviderInput(args: ProviderInput) {
+  if (!isProviderKind(args.kind)) throw new ConvexError('Choose a provider from the list.');
+  const label = args.label.trim();
+  if (!label || label.length > LABEL_MAX_LENGTH) throw new ConvexError(`Enter a name up to ${LABEL_MAX_LENGTH} characters.`);
+  const url = checkBaseUrl(args.baseUrl.trim() || PROVIDER_PRESETS[args.kind].baseUrl);
+  if (!url.ok) throw new ConvexError(url.message);
+  const model = args.model?.trim() ?? '';
+  if (model.length > MODEL_MAX_LENGTH) throw new ConvexError(`Model names can be up to ${MODEL_MAX_LENGTH} characters.`);
+  if (!model) throw new ConvexError('Enter the model ID the AI features should use.');
+  const apiKey = args.apiKey?.trim() ?? '';
+  if (apiKey.length > API_KEY_MAX_LENGTH) throw new ConvexError('That API key is too long.');
+  return { kind: args.kind, label, baseUrl: url.value, model, apiKey };
+}
+
+/** A new key is sealed; an edit that leaves the key empty keeps the one already stored. */
+async function storedKey(ctx: ActionCtx, id: Id<'aiProviders'> | undefined, apiKey: string) {
+  if (apiKey) {
+    const keyHint = apiKey.length > MASKED_KEY_HINT_LENGTH * 2 ? apiKey.slice(-MASKED_KEY_HINT_LENGTH) : '';
+    return { ...(await sealSecret(apiKey)), keyHint };
+  }
+  if (!id) throw new ConvexError('Enter an API key for this provider.');
+  const existing = await ctx.runQuery(internal.aiProviders.readProvider, { id });
+  if (!existing) throw new ConvexError('That provider no longer exists.');
+  return { ciphertext: existing.ciphertext, iv: existing.iv, keyHint: existing.keyHint };
+}
+
 export const save = action({
   args: {
     id: v.optional(v.id('aiProviders')),
@@ -106,48 +141,9 @@ export const save = action({
     apiKey: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<Id<'aiProviders'>> => {
-    if (!isProviderKind(args.kind)) throw new ConvexError('Choose a provider from the list.');
-    const preset = PROVIDER_PRESETS[args.kind];
-
-    const label = args.label.trim();
-    if (!label || label.length > LABEL_MAX_LENGTH) {
-      throw new ConvexError(`Enter a name up to ${LABEL_MAX_LENGTH} characters.`);
-    }
-
-    const url = checkBaseUrl(args.baseUrl.trim() || preset.baseUrl);
-    if (!url.ok) throw new ConvexError(url.message);
-
-    const model = args.model?.trim() || undefined;
-    if (model && model.length > MODEL_MAX_LENGTH) {
-      throw new ConvexError(`Model names can be up to ${MODEL_MAX_LENGTH} characters.`);
-    }
-    if (!model) throw new ConvexError('Enter the model ID the AI features should use.');
-
-    const apiKey = args.apiKey?.trim() ?? '';
-    if (apiKey.length > API_KEY_MAX_LENGTH) throw new ConvexError('That API key is too long.');
-
-    let sealed: { ciphertext: string; iv: string };
-    let keyHint: string;
-    if (apiKey) {
-      sealed = await sealSecret(apiKey);
-      keyHint = apiKey.length > MASKED_KEY_HINT_LENGTH * 2 ? apiKey.slice(-MASKED_KEY_HINT_LENGTH) : '';
-    } else {
-      if (!args.id) throw new ConvexError('Enter an API key for this provider.');
-      const existing = await ctx.runQuery(internal.aiProviders.readProvider, { id: args.id });
-      if (!existing) throw new ConvexError('That provider no longer exists.');
-      sealed = { ciphertext: existing.ciphertext, iv: existing.iv };
-      keyHint = existing.keyHint;
-    }
-
-    return ctx.runMutation(internal.aiProviders.writeProvider, {
-      id: args.id,
-      kind: args.kind,
-      label,
-      baseUrl: url.value,
-      model,
-      keyHint,
-      ...sealed,
-    });
+    const { apiKey, ...settings } = checkProviderInput(args);
+    const key = await storedKey(ctx, args.id, apiKey);
+    return ctx.runMutation(internal.aiProviders.writeProvider, { id: args.id, ...settings, ...key });
   },
 });
 
