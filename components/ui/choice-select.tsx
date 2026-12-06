@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
 import { cn } from '@/lib/utils';
 
-export interface Choice {
+interface Choice {
   value: string;
   label: string;
 }

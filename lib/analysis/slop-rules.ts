@@ -201,7 +201,7 @@ function repeatedOpenerFindings(model: DocumentModel): Finding[] {
 }
 
 /** A comma in place of each prose dash; nothing where the dash opens a line or sits before punctuation. */
-export function dashFixes(model: DocumentModel): TextFix[] {
+function dashFixes(model: DocumentModel): TextFix[] {
   return Array.from(matchesOf(model.masked, SPACED_EM_DASH), ({ from, to }) => {
     const before = model.text.slice(model.text.lastIndexOf('\n', from - 1) + 1, from);
     const after = model.text[to] ?? '\n';

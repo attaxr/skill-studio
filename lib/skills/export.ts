@@ -26,7 +26,7 @@ export interface ExportFile {
 export const PROMPT_FILE_NAME = 'UPDATE_SKILLS.md';
 const UNCATEGORISED_FOLDER = 'uncategorized';
 
-export function skillFolder(skill: ExportableSkill, groupByCategory: boolean): string {
+function skillFolder(skill: ExportableSkill, groupByCategory: boolean): string {
   if (!groupByCategory) return skill.slug;
   const category = skill.categoryName ? toSkillId(skill.categoryName) : '';
   return `${category || UNCATEGORISED_FOLDER}/${skill.slug}`;

@@ -101,6 +101,12 @@ const MISSING_SPACE_AFTER_COMMA_PATTERN = /\b([A-Za-z]{2,}),([A-Za-z]{2,})\b/g;
 const SENTENCE_CASE_PATTERN = /([.!?])\s+([a-z][a-z'’-]*)/g;
 const ABBREVIATION_BEFORE_PERIOD = /\b(?:e\.g|i\.e|etc|vs|v)\.$/i;
 
+/** The range and fix that swap a matched word for its correct form, keeping its case. */
+function correction(text: string, match: { value: string; from: number; to: number }, target: string) {
+  const fix = replacementFix(text, match.from, match.to, matchCase(match.value, target), `Change to “${target}”`);
+  return { from: match.from, to: match.to, fix };
+}
+
 export function analyzeGrammar(model: DocumentModel): Finding[] {
   const { text, masked } = model;
   const findings: Finding[] = [];
@@ -116,9 +122,7 @@ export function analyzeGrammar(model: DocumentModel): Finding[] {
         title: `Possible misspelling “${match.value}”`,
         explanation: `“${match.value}” is not the standard spelling.`,
         suggestion: `Change it to “${target}”.`,
-        from: match.from,
-        to: match.to,
-        fix: replacementFix(text, match.from, match.to, matchCase(match.value, target), `Change to “${target}”`),
+        ...correction(text, match, target),
       }),
     );
   }
@@ -133,9 +137,7 @@ export function analyzeGrammar(model: DocumentModel): Finding[] {
         title: `Missing apostrophe in “${match.value}”`,
         explanation: 'Contractions need an apostrophe to be spelled correctly.',
         suggestion: `Use “${target}”.`,
-        from: match.from,
-        to: match.to,
-        fix: replacementFix(text, match.from, match.to, matchCase(match.value, target), `Change to “${target}”`),
+        ...correction(text, match, target),
       }),
     );
   }

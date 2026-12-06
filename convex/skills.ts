@@ -199,13 +199,18 @@ export const seedStarters = mutation({
   },
 });
 
+/** The skills with these ids, or every skill when no ids are given. */
+async function skillsByIds(ctx: QueryCtx, ids: Id<'skills'>[] | undefined) {
+  return ids
+    ? (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((skill) => skill !== null)
+    : await ctx.db.query('skills').collect();
+}
+
 /** What the library's Fix all needs: each skill's text and the rule findings the user dismissed. */
 export const fixInputs = query({
   args: { ids: v.optional(v.array(v.id('skills'))) },
   handler: async (ctx, { ids }) => {
-    const skills = ids
-      ? (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((skill) => skill !== null)
-      : await ctx.db.query('skills').collect();
+    const skills = await skillsByIds(ctx, ids);
     return Promise.all(
       skills.map(async (skill) => {
         const rows = await ctx.db
@@ -227,9 +232,7 @@ export const fixInputs = query({
 export const exportAll = query({
   args: { ids: v.optional(v.array(v.id('skills'))) },
   handler: async (ctx, { ids }) => {
-    const skills = ids
-      ? (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((skill) => skill !== null)
-      : await ctx.db.query('skills').collect();
+    const skills = await skillsByIds(ctx, ids);
     const categoryNames = new Map(
       (await ctx.db.query('categories').collect()).map((category) => [category._id, category.name]),
     );

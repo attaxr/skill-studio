@@ -12,9 +12,7 @@ import { analyzeStructure } from './structure-rules';
 import { analyzeWriting } from './writing-rules';
 import type { AnalysisCategory, AnalysisReport, Finding, FindingKind, TextFix } from './types';
 
-export { aiFindingKey } from './keys';
-export type { Readability } from './computational-rules';
-export type { AiFinding, AnalysisReport, Confidence, Finding, FindingKind, Severity, TextFix } from './types';
+export type { AiFinding, AnalysisReport, Finding, FindingKind, Severity, TextFix } from './types';
 
 const EXCERPT_LENGTH = 120;
 

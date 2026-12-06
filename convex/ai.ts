@@ -156,6 +156,65 @@ async function complete(
   }
 }
 
+const TIMED_OUT = 'The AI provider did not answer in time. Try again.';
+
+/** The provider's endpoint and request body for one completion, in its own protocol. */
+function completionRequest(
+  provider: Doc<'aiProviders'>,
+  apiKey: string,
+  system: string,
+  prompt: string,
+  maxTokens: number,
+): { url: string; headers: Record<string, string>; body: unknown } {
+  if (PROVIDER_PRESETS[provider.kind as ProviderKind]?.protocol === 'anthropic') {
+    return {
+      url: `${provider.baseUrl}/messages`,
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION },
+      body: { model: provider.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] },
+    };
+  }
+  return {
+    url: `${provider.baseUrl}/chat/completions`,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+    body: {
+      model: provider.model,
+      max_tokens: maxTokens,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: prompt },
+      ],
+    },
+  };
+}
+
+/** One attempt. A network failure returns null so it can be retried. */
+async function sendOnce(request: ReturnType<typeof completionRequest>, remainingMs: number): Promise<Response | null> {
+  try {
+    return await fetch(request.url, {
+      method: 'POST',
+      headers: request.headers,
+      body: JSON.stringify(request.body),
+      signal: AbortSignal.timeout(remainingMs),
+    });
+  } catch (caught) {
+    // A timeout has spent the whole budget, so there is no time left to retry it.
+    if (caught instanceof Error && caught.name === 'TimeoutError') throw new ProviderDown(TIMED_OUT);
+    return null;
+  }
+}
+
+async function completionText(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as {
+    content?: Array<{ type?: string; text?: string }>;
+    choices?: Array<{ message?: { content?: string } }>;
+  } | null;
+  const text = body?.content
+    ? body.content.filter((part) => part.type === 'text').map((part) => part.text ?? '').join('')
+    : (body?.choices?.[0]?.message?.content ?? '');
+  if (!text.trim()) throw new ConvexError('The AI provider returned an empty answer. Try again.');
+  return text;
+}
+
 async function completeWithRetry(
   provider: Doc<'aiProviders'>,
   system: string,
@@ -163,58 +222,23 @@ async function completeWithRetry(
   { maxTokens = MAX_OUTPUT_TOKENS, timeoutMs = REQUEST_TIMEOUT_MS } = {},
 ): Promise<string> {
   const apiKey = await openSecret({ ciphertext: provider.ciphertext, iv: provider.iv });
-  const protocol = PROVIDER_PRESETS[provider.kind as ProviderKind]?.protocol ?? 'openai';
-  const isAnthropic = protocol === 'anthropic';
+  const request = completionRequest(provider, apiKey, system, prompt, maxTokens);
   const deadline = Date.now() + timeoutMs;
-
-  let response: Response | null = null;
   let lastFailure = 'Could not reach the AI provider. Check the base URL in Settings and try again.';
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+
+  for (let attempt = 1; ; attempt++) {
     const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new ProviderDown('The AI provider did not answer in time. Try again.');
-    try {
-      response = await fetch(isAnthropic ? `${provider.baseUrl}/messages` : `${provider.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: isAnthropic
-          ? { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION }
-          : { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(
-          isAnthropic
-            ? { model: provider.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] }
-            : {
-                model: provider.model,
-                max_tokens: maxTokens,
-                messages: [
-                  { role: 'system', content: system },
-                  { role: 'user', content: prompt },
-                ],
-              },
-        ),
-        signal: AbortSignal.timeout(remaining),
-      });
-    } catch (caught) {
-      // A timeout has spent the whole budget, so there is no time left to retry it.
-      if (caught instanceof Error && caught.name === 'TimeoutError') throw new ProviderDown('The AI provider did not answer in time. Try again.');
-      response = null;
+    if (remaining <= 0) throw new ProviderDown(TIMED_OUT);
+    const response = await sendOnce(request, remaining);
+    if (response?.ok) return completionText(response);
+    if (response) {
+      lastFailure = await readError(response);
+      if (!isRetryableStatus(response.status)) throw new ConvexError(lastFailure);
     }
-    if (response?.ok) break;
-    if (response && !isRetryableStatus(response.status)) throw new ConvexError(await readError(response));
-    if (response) lastFailure = await readError(response);
     const wait = retryDelay(attempt, response?.headers.get('retry-after') ?? null);
-    if (attempt === MAX_ATTEMPTS || wait === null || Date.now() + wait >= deadline) throw new ProviderDown(lastFailure);
+    if (attempt >= MAX_ATTEMPTS || wait === null || Date.now() + wait >= deadline) throw new ProviderDown(lastFailure);
     await sleep(wait);
   }
-  if (!response?.ok) throw new ProviderDown(lastFailure);
-
-  const body = (await response.json().catch(() => null)) as {
-    content?: Array<{ type?: string; text?: string }>;
-    choices?: Array<{ message?: { content?: string } }>;
-  } | null;
-  const text = isAnthropic
-    ? (body?.content ?? []).filter((part) => part.type === 'text').map((part) => part.text ?? '').join('')
-    : (body?.choices?.[0]?.message?.content ?? '');
-  if (!text.trim()) throw new ConvexError('The AI provider returned an empty answer. Try again.');
-  return text;
 }
 
 export function parseFindings(text: string) {
@@ -491,6 +515,24 @@ function parseEdits(text: string) {
 
 type EditChange = { from: number; to: number; original: string; insert: string; label: string };
 
+/** Where one edit goes and what it inserts, or why it cannot be used. */
+function placeEdit(document: string, name: string | null, edit: ReturnType<typeof parseEdits>[number]) {
+  const quote = edit.quote.replace(CURSOR_MARK, '');
+  const from = quote ? document.indexOf(quote) : -1;
+  if (from < 0 || document.indexOf(quote, from + 1) >= 0) {
+    return { problems: [`The quote "${quote.slice(0, 80)}" is not copied exactly from the document, or appears more than once.`] };
+  }
+  const to = from + quote.length;
+  const replacement = edit.replacement.replace(CURSOR_MARK, '');
+  const insert = trimOverlap(document, from, to, /[—–]/.test(quote) ? replacement : removeDashes(replacement));
+  if (insert === quote) return { problems: [] };
+  if (readFrontmatterValue(document.slice(0, from) + insert + document.slice(to), 'name') !== name) {
+    return { problems: ['An edit changed the frontmatter name.'] };
+  }
+  const problems = checkRewrite(document, from, to, insert, '');
+  return problems.length > 0 ? { problems } : { change: { from, to, original: quote, insert } };
+}
+
 /** Keeps an edit only when its quote is found exactly once, it leaves the name alone, and our own rules find nothing new in it. */
 function validEdits(
   document: string,
@@ -501,28 +543,14 @@ function validEdits(
   const name = readFrontmatterValue(document, 'name');
   const changes: EditChange[] = [];
   for (const edit of edits) {
-    const quote = edit.quote.replace(CURSOR_MARK, '');
-    const from = quote ? document.indexOf(quote) : -1;
-    const replacement = edit.replacement.replace(CURSOR_MARK, '');
-    if (from < 0 || document.indexOf(quote, from + 1) >= 0) {
-      rejected.push(`The quote "${quote.slice(0, 80)}" is not copied exactly from the document, or appears more than once.`);
+    const placed = placeEdit(document, name, edit);
+    if (!placed.change) {
+      rejected.push(...placed.problems);
       continue;
     }
-    if (replacement === quote) continue;
-    const to = from + quote.length;
-    const insert = trimOverlap(document, from, to, /[—–]/.test(quote) ? replacement : removeDashes(replacement));
-    if (insert === quote) continue;
-    if (readFrontmatterValue(document.slice(0, from) + insert + document.slice(to), 'name') !== name) {
-      rejected.push('An edit changed the frontmatter name.');
-      continue;
-    }
-    const problems = checkRewrite(document, from, to, insert, '');
-    if (problems.length > 0) {
-      rejected.push(...problems);
-      continue;
-    }
+    const { from, to } = placed.change;
     if (changes.some((change) => from < change.to && change.from < to)) continue;
-    changes.push({ from, to, original: quote, insert, label: labelOf(edit) });
+    changes.push({ ...placed.change, label: labelOf(edit) });
   }
   return changes.sort((a, b) => a.from - b.from);
 }

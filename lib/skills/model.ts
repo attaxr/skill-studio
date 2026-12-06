@@ -17,12 +17,6 @@ export interface SkillDocument extends SkillSummary {
   aiReviewedAt: number | null;
 }
 
-export interface SkillVersion {
-  id: string;
-  content: string;
-  createdAt: string;
-}
-
 export function toSkillId(value: string): string {
   return value
     .normalize('NFKD')
