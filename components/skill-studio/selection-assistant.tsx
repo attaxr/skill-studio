@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import { Toolbar, ToolbarButton } from '@ui-sdk/react/toolbar';
+import { assistSelection } from '@/app/actions';
+import { IconButton } from '@/components/ui/icon-button';
 import { ASSIST_ACTIONS, ASSIST_LABELS, type AssistAction } from '@/lib/ai/assist-actions';
 import type { TextChange } from '@/lib/editing/changes';
-import { errorMessage } from '@/lib/hooks/use-skills';
-import { requestSelectionEdit } from '@/lib/hooks/use-ai-editing';
 import { cn } from '@/lib/utils';
 import type { EditorActions, TextSelection } from './types';
-import { buttonPrimary, buttonSecondary, iconButton } from './ui-classes';
 
 interface Proposal {
   action: AssistAction;
@@ -20,8 +21,6 @@ interface Proposal {
 
 const FLOATING_PANEL =
   'fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] shadow-lg md:inset-x-auto md:bottom-6 md:left-1/2 md:w-[min(42rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-lg md:border';
-
-const PENDING_LABEL = 'Working on your selection…';
 
 interface SelectionAssistantProps {
   selection: TextSelection | null;
@@ -44,21 +43,17 @@ export function SelectionAssistant({ selection, documentText, isActive, editor }
 
   async function suggest(action: AssistAction) {
     if (!selection) return;
+    const target = selection;
     setPending(action);
     setError(null);
     setProposal(null);
-    try {
-      const { replacement } = await requestSelectionEdit({
-        action,
-        selection: selection.text,
-        document: documentText,
-      });
-      setProposal({ action, from: selection.from, to: selection.to, original: selection.text, replacement });
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setPending(null);
+    const result = await assistSelection({ action, selection: target.text, document: documentText });
+    setPending(null);
+    if (!result.ok) {
+      setError(result.error);
+      return;
     }
+    setProposal({ action, from: target.from, to: target.to, original: target.text, replacement: result.data.replacement });
   }
 
   function accept() {
@@ -72,9 +67,7 @@ export function SelectionAssistant({ selection, documentText, isActive, editor }
     };
     const status = editor.applyChanges([change]);
     setProposal(null);
-    if (status === 'stale') {
-      setError('The text changed before this suggestion was applied. Select it again to get a new one.');
-    }
+    if (status === 'stale') setError('The text changed before this suggestion was applied. Select it again for a new one.');
   }
 
   function reject() {
@@ -96,36 +89,39 @@ export function SelectionAssistant({ selection, documentText, isActive, editor }
         className={cn(FLOATING_PANEL, 'max-h-[70dvh] overflow-y-auto p-4 focus:outline-none')}
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 id="ai-suggestion-title" className="text-sm font-semibold">
-            {ASSIST_LABELS[proposal.action]} suggestion
+          <h2 id="ai-suggestion-title" className="flex items-center gap-1.5 text-sm font-semibold">
+            <Sparkles aria-hidden="true" className="size-4 text-primary" />
+            {ASSIST_LABELS[proposal.action]}: suggested change
           </h2>
-          <button type="button" onClick={reject} aria-label="Close suggestion" className={iconButton}>
+          <IconButton label="Close" onClick={reject}>
             <X aria-hidden="true" className="size-4" />
-          </button>
+          </IconButton>
         </div>
 
-        <div className="mt-4 flex flex-col gap-4">
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-1">
-            <p className="text-xs font-medium text-muted-foreground">Current</p>
-            <p className="font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+            <p className="text-xs font-medium text-muted-foreground">Now</p>
+            <p className="rounded-md bg-destructive/5 p-2.5 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground/80">
               {proposal.original}
             </p>
           </div>
           <div className="flex flex-col gap-1">
             <p className="text-xs font-medium text-muted-foreground">Suggested</p>
-            <p className="font-mono text-sm leading-relaxed break-words whitespace-pre-wrap">{proposal.replacement}</p>
+            <p className="rounded-md bg-success/5 p-2.5 font-mono text-sm leading-relaxed break-words whitespace-pre-wrap">
+              {proposal.replacement}
+            </p>
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={reject} className={buttonSecondary}>
-            Keep original
-          </button>
-          <button type="button" onClick={accept} className={buttonPrimary}>
-            Accept change
-          </button>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">Undo reverts an accepted change.</p>
+          <div className="flex gap-2">
+            <Button onClick={reject}>Keep mine</Button>
+            <Button data-variant="solid" onClick={accept}>
+              Use suggestion
+            </Button>
+          </div>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">Accepted changes can be undone with Undo or Ctrl+Z.</p>
       </section>
     );
   }
@@ -135,14 +131,13 @@ export function SelectionAssistant({ selection, documentText, isActive, editor }
   const wordCount = selection.text.trim().split(/\s+/).filter(Boolean).length;
 
   return (
-    <div
-      role="toolbar"
-      aria-label="AI editing for the selected text"
-      className={cn(FLOATING_PANEL, 'flex flex-col gap-3 p-3')}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p role="status" className="text-sm text-muted-foreground">
-          {pending ? PENDING_LABEL : `${wordCount} ${wordCount === 1 ? 'word' : 'words'} selected`}
+    <div className={cn(FLOATING_PANEL, 'flex flex-col gap-2 p-3')}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Sparkles aria-hidden="true" className="size-4 text-primary" />
+          {pending
+            ? `${ASSIST_LABELS[pending]}: working on your selection…`
+            : `Ask AI about ${wordCount} selected ${wordCount === 1 ? 'word' : 'words'}`}
         </p>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -150,19 +145,19 @@ export function SelectionAssistant({ selection, documentText, isActive, editor }
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <Toolbar aria-label="AI edits for the selection" className="flex flex-wrap gap-1.5">
         {ASSIST_ACTIONS.map((action) => (
-          <button
+          <Button
             key={action}
-            type="button"
+            render={<ToolbarButton />}
+            data-size="sm"
             disabled={pending !== null}
             onClick={() => suggest(action)}
-            className={buttonSecondary}
           >
             {ASSIST_LABELS[action]}
-          </button>
+          </Button>
         ))}
-      </div>
+      </Toolbar>
     </div>
   );
 }

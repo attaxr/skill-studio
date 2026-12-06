@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import type { OutlineItem, SectionKind, SectionProfile } from '@/lib/analysis/types';
 import type { SectionActions } from './types';
-import { buttonSecondary, fieldInput, iconButton } from './ui-classes';
+import { Button } from '@ui-sdk/react/button';
+import { Input } from '@ui-sdk/react/input';
+import { IconButton } from '@/components/ui/icon-button';
 
 const KIND_LABELS: Record<SectionKind, string | null> = {
   general: 'Generic',
@@ -33,7 +35,7 @@ export function OutlinePanel({ outline, sections, actions }: OutlinePanelProps) 
   const [newTitle, setNewTitle] = useState('');
   const profileByHeading = new Map(sections.map((section) => [section.from, section]));
 
-  function handleAdd(event: FormEvent<HTMLFormElement>) {
+  function handleAdd(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const title = newTitle.trim();
     if (!title) return;
@@ -56,7 +58,7 @@ export function OutlinePanel({ outline, sections, actions }: OutlinePanelProps) 
             return (
               <li
                 key={heading.from}
-                className="flex items-center gap-1 rounded-md py-1 pr-1 hover:bg-card"
+                className="flex items-center gap-0.5 rounded-md py-0.5 pr-1 hover:bg-muted"
                 style={{ paddingLeft: `${(heading.level - 1) * 0.75 + 0.5}rem` }}
               >
                 <span className="min-w-0 flex-1 truncate text-sm">{heading.title}</span>
@@ -65,33 +67,23 @@ export function OutlinePanel({ outline, sections, actions }: OutlinePanelProps) 
                     {label}
                   </span>
                 )}
-                <button
-                  type="button"
-                  aria-label={`Move “${heading.title}” up`}
+                <IconButton label={`Move “${heading.title}” up`}
                   disabled={!hasSibling(outline, index, 'up')}
                   onClick={() => actions.move(heading.from, 'up')}
-                  className={iconButton}
                 >
                   <ArrowUp aria-hidden="true" className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Move “${heading.title}” down`}
+                </IconButton>
+                <IconButton label={`Move “${heading.title}” down`}
                   disabled={!hasSibling(outline, index, 'down')}
                   onClick={() => actions.move(heading.from, 'down')}
-                  className={iconButton}
                 >
                   <ArrowDown aria-hidden="true" className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete section “${heading.title}”`}
-                  title="Deletes this section and its subsections. Undo restores it."
+                </IconButton>
+                <IconButton label={`Delete section “${heading.title}”`}
                   onClick={() => actions.remove(heading.from)}
-                  className={iconButton}
                 >
                   <Trash2 aria-hidden="true" className="size-4" />
-                </button>
+                </IconButton>
               </li>
             );
           })}
@@ -102,16 +94,16 @@ export function OutlinePanel({ outline, sections, actions }: OutlinePanelProps) 
         <label htmlFor="new-section-title" className="sr-only">
           New section title
         </label>
-        <input
+        <Input
           id="new-section-title"
           value={newTitle}
           onChange={(event) => setNewTitle(event.target.value)}
           placeholder="New section title"
-          className={fieldInput}
+          className="min-w-0 flex-1"
         />
-        <button type="submit" disabled={!newTitle.trim()} className={buttonSecondary}>
-          Add
-        </button>
+        <Button type="submit" disabled={!newTitle.trim()}>
+          Add section
+        </Button>
       </form>
     </section>
   );

@@ -1,23 +1,45 @@
+@layer ui-sdk;
+@import '@ui-sdk/core/layer.css';
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@ui-sdk/core/web.css' layer(components);
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --background: oklch(0.99 0 0);
   --foreground: oklch(0.21 0.01 260);
   --card: oklch(0.975 0.004 260);
   --card-foreground: oklch(0.21 0.01 260);
-  --muted: oklch(0.95 0.005 260);
-  --muted-foreground: oklch(0.5 0.012 260);
+  --muted: oklch(0.955 0.005 260);
+  --muted-foreground: oklch(0.47 0.012 260);
   --primary: oklch(0.48 0.16 258);
   --primary-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.56 0.19 27);
+  --destructive: oklch(0.53 0.19 27);
+  --warning: oklch(0.6 0.14 70);
+  --success: oklch(0.52 0.12 155);
   --border: oklch(0.91 0.006 260);
-  --input: oklch(0.9 0.006 260);
+  --input: oklch(0.7 0.01 260);
   --ring: oklch(0.55 0.15 258);
-  --chart-4: oklch(0.78 0.14 85);
   --radius: 0.5rem;
+
+  --ui-background: var(--background);
+  --ui-foreground: var(--foreground);
+  --ui-muted: var(--muted);
+  --ui-muted-foreground: var(--muted-foreground);
+  --ui-border: var(--border);
+  --ui-input: var(--input);
+  --ui-primary: var(--primary);
+  --ui-primary-foreground: var(--primary-foreground);
+  --ui-destructive: var(--destructive);
+  --ui-ring: color-mix(in oklch, var(--ring) 35%, transparent);
+  --ui-ring-border: var(--ring);
+  --ui-overlay: oklch(0.21 0.01 260 / 0.35);
+  --ui-radius: 0.375rem;
+  --ui-font-size: 0.875rem;
+  --ui-font-sans: var(--font-geist-sans), 'Geist', system-ui, sans-serif;
+  --ui-font-mono: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace;
 }
 
 @theme inline {
@@ -30,14 +52,15 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-4: var(--chart-4);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --font-sans: 'Geist', 'Geist Fallback';
-  --font-mono: 'Geist Mono', 'Geist Mono Fallback';
+  --font-sans: var(--font-geist-sans), 'Geist', system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace;
 }
 
 @layer base {
@@ -49,6 +72,37 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  /* A quiet button for tertiary actions such as Dismiss; web.css only ships outline, solid and destructive. */
+  [data-slot='button'][data-variant='ghost'],
+  [data-slot='menu-trigger'][data-variant='ghost'],
+  [data-slot='tooltip-trigger'][data-variant='ghost'] {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted-foreground);
+
+    &:hover:not([data-disabled]) {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+  }
+
+  [data-slot='button'][data-size='sm'],
+  [data-slot='menu-trigger'][data-size='sm'] {
+    height: 1.75rem;
+    padding-inline: 0.5rem;
+    font-size: 0.8125rem;
+  }
+
+  [data-slot='button'][data-pending] {
+    cursor: progress;
+  }
+
+  [data-slot='tabs-list'] {
+    border-bottom: 1px solid var(--border);
   }
 }
 
@@ -80,7 +134,8 @@
 }
 
 .skill-editor .cm-content {
-  padding: 1.25rem 1.25rem 6rem;
+  max-width: 80ch;
+  padding: 1.5rem 1.5rem 8rem;
   caret-color: var(--primary);
 }
 
@@ -88,16 +143,25 @@
   border-right: 0;
   background: transparent;
   color: var(--muted-foreground);
-  opacity: 0.6;
 }
 
 .skill-editor .cm-activeLine,
 .skill-editor .cm-activeLineGutter {
-  background: color-mix(in oklch, var(--primary) 4%, transparent);
+  background: color-mix(in oklch, var(--primary) 5%, transparent);
 }
 
 .skill-editor ::selection {
   background: color-mix(in oklch, var(--primary) 18%, transparent);
+}
+
+.skill-editor .cm-finding {
+  text-decoration: underline wavy color-mix(in oklch, var(--warning) 70%, transparent);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+.skill-editor .cm-finding-error {
+  text-decoration-color: color-mix(in oklch, var(--destructive) 75%, transparent);
 }
 
 @media (max-width: 767px) {
@@ -107,5 +171,14 @@
 
   .skill-editor .cm-content {
     padding-inline: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

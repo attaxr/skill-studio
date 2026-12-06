@@ -1,9 +1,13 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { useCategoryActions } from '@/lib/hooks/use-library';
 import { errorMessage } from '@/lib/hooks/use-skills';
-import { buttonDanger, buttonPrimary, buttonSecondary, fieldInput } from '@/components/skill-studio/ui-classes';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import { confirm } from '@ui-sdk/react/alert-dialog';
+import { Input } from '@ui-sdk/react/input';
+import { IconButton } from '@/components/ui/icon-button';
 
 export interface CategoryItem {
   id: string;
@@ -24,51 +28,35 @@ function CategoryRow({ category, isFirst, isLast, onRename, onMove, onDelete }: 
   const [draft, setDraft] = useState(category.name);
   const isChanged = draft.trim() !== '' && draft.trim() !== category.name;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isChanged) onRename(category.id, draft);
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2">
+    <li className="flex items-center gap-1 py-1.5">
       <form onSubmit={handleSubmit} className="flex min-w-0 flex-1 items-center gap-2">
-        <label htmlFor={`category-${category.id}`} className="sr-only">
-          Name for category {category.name}
-        </label>
-        <input
-          id={`category-${category.id}`}
+        <Input
+          aria-label={`Name for category ${category.name}`}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          className={`${fieldInput} h-9`}
+          className="min-w-0 flex-1"
         />
-        <button type="submit" disabled={!isChanged} className={buttonSecondary}>
-          Save
-        </button>
+        {isChanged && (
+          <Button type="submit" data-size="sm">
+            Rename
+          </Button>
+        )}
       </form>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onMove(category.id, -1)}
-          disabled={isFirst}
-          aria-label={`Move ${category.name} up`}
-          className={buttonSecondary}
-        >
-          Up
-        </button>
-        <button
-          type="button"
-          onClick={() => onMove(category.id, 1)}
-          disabled={isLast}
-          aria-label={`Move ${category.name} down`}
-          className={buttonSecondary}
-        >
-          Down
-        </button>
-        <button type="button" onClick={() => onDelete(category)} className={buttonDanger}>
-          Delete
-          <span className="sr-only"> {category.name}</span>
-        </button>
-      </div>
+      <IconButton label={`Move ${category.name} up`} disabled={isFirst} onClick={() => onMove(category.id, -1)}>
+        <ArrowUp aria-hidden="true" className="size-4" />
+      </IconButton>
+      <IconButton label={`Move ${category.name} down`} disabled={isLast} onClick={() => onMove(category.id, 1)}>
+        <ArrowDown aria-hidden="true" className="size-4" />
+      </IconButton>
+      <IconButton label={`Delete ${category.name}`} onClick={() => onDelete(category)}>
+        <Trash2 aria-hidden="true" className="size-4" />
+      </IconButton>
     </li>
   );
 }
@@ -89,7 +77,7 @@ export function CategoryManager({ categories }: { categories: CategoryItem[] }) 
     }
   }
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  async function handleCreate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = newName.trim();
     if (!name) return;
@@ -109,22 +97,21 @@ export function CategoryManager({ categories }: { categories: CategoryItem[] }) 
     void run(() => actions.reorder(ids));
   }
 
-  function handleDelete(category: CategoryItem) {
-    if (!window.confirm(`Delete the category “${category.name}”? Its skills become uncategorised.`)) return;
-    void run(() => actions.remove(category.id));
+  async function handleDelete(category: CategoryItem) {
+    const agreed = await confirm({
+      title: `Delete the category “${category.name}”?`,
+      description: 'Its skills stay in the library and become uncategorized.',
+      confirmLabel: 'Delete category',
+    });
+    if (agreed) void run(() => actions.remove(category.id));
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Categories group skills in the library. Imports create them from folder names. Rename, reorder, or delete them
-        here. Deleting a category keeps its skills and moves them to Uncategorised.
-      </p>
-
       {categories.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No categories yet. Import skills or add one below.</p>
+        <p className="text-sm text-muted-foreground">No categories yet. Imports create them from folder names, or add one below.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col">
           {categories.map((category, index) => (
             <CategoryRow
               key={category.id}
@@ -139,20 +126,17 @@ export function CategoryManager({ categories }: { categories: CategoryItem[] }) 
         </ul>
       )}
 
-      <form onSubmit={handleCreate} className="flex flex-col gap-2 sm:flex-row">
-        <label htmlFor="new-category" className="sr-only">
-          New category name
-        </label>
-        <input
-          id="new-category"
+      <form onSubmit={handleCreate} className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
+        <Input
+          aria-label="New category name"
           value={newName}
           onChange={(event) => setNewName(event.target.value)}
           placeholder="New category name"
-          className={fieldInput}
+          className="min-w-0 flex-1"
         />
-        <button type="submit" disabled={!newName.trim()} className={buttonPrimary}>
+        <Button type="submit" disabled={!newName.trim()}>
           Add category
-        </button>
+        </Button>
       </form>
 
       {error && (

@@ -80,6 +80,7 @@ export interface DocumentStats {
   sentences: number;
   estimatedTokens: number;
   readingMinutes: number;
+  readability: import('./computational-rules').Readability | null;
 }
 
 export interface FrontmatterStatus {

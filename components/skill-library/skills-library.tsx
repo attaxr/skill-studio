@@ -2,24 +2,64 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent, type ReactNode } from 'react';
+import { Download, Plus, Search, Tags, Upload, X } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '@ui-sdk/react/dialog';
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
+import { Input } from '@ui-sdk/react/input';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 import { useCategories, useGithubStatus } from '@/lib/hooks/use-library';
 import { errorMessage, useSkillLibrary, useSkillMutations } from '@/lib/hooks/use-skills';
-import { buttonPrimary, buttonSecondary, fieldInput } from '@/components/skill-studio/ui-classes';
+import type { LibraryData } from '@/lib/hooks/use-skills';
 import { CategoryManager } from './category-manager';
+import { ExportPanel } from './export-panel';
 import { GithubLogo } from './github-logo';
 import { ImportPanel } from './import-panel';
 import { SkillsTable } from './skills-table';
 
-type Panel = 'create' | 'import' | 'categories';
 const ALL_CATEGORIES = 'all';
 const UNCATEGORISED = 'none';
 
-const PANEL_LABELS: Record<Panel, string> = {
-  create: 'New skill',
-  import: 'Import skills',
-  categories: 'Categories',
-};
+interface ToolDialogProps {
+  trigger: ReactNode;
+  title: string;
+  description: string;
+  children: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  variant?: 'solid';
+  wide?: boolean;
+}
+
+function ToolDialog({ trigger, title, description, children, open, onOpenChange, variant, wide }: ToolDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogTrigger data-variant={variant}>{trigger}</DialogTrigger>
+      <DialogBackdrop />
+      <DialogContent className={wide ? 'w-[min(40rem,calc(100vw-2rem))]' : 'w-[min(28rem,calc(100vw-2rem))]'}>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">{description}</DialogDescription>
+          </div>
+          <DialogClose data-variant="ghost" aria-label="Close" className="size-8 shrink-0 px-0">
+            <X aria-hidden="true" className="size-4" />
+          </DialogClose>
+        </div>
+        <div className="mt-5">{children}</div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function EmptyLibrary({ onError }: { onError: (message: string) => void }) {
   const { seedStarters } = useSkillMutations();
@@ -33,49 +73,66 @@ function EmptyLibrary({ onError }: { onError: (message: string) => void }) {
   }
 
   return (
-    <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-6">
-      <p className="text-base font-medium text-foreground">No skills yet</p>
+    <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border p-8">
+      <h3 className="text-base font-semibold">No skills yet</h3>
       <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Create one with New skill, import a folder or ZIP, or connect GitHub to bring in existing SKILL.md files.
+        Start with New skill, import a folder or ZIP of SKILL.md files, or add a few starter skills to see how the review works.
       </p>
-      <button type="button" onClick={addStarters} className={buttonSecondary}>
-        Add starter skills
-      </button>
+      <Button onClick={addStarters}>Add starter skills</Button>
     </div>
   );
 }
 
-export function SkillsLibrary() {
+function CreateSkillForm() {
   const router = useRouter();
-  const skills = useSkillLibrary();
-  const categories = useCategories();
-  const github = useGithubStatus();
   const { createSkill } = useSkillMutations();
-
-  const [panel, setPanel] = useState<Panel | null>(null);
-  const [newName, setNewName] = useState('');
-  const [query, setQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState(ALL_CATEGORIES);
+  const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  function togglePanel(next: Panel) {
-    setPanel((current) => (current === next ? null : next));
-  }
-
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = newName.trim();
-    if (!name) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
     setError(null);
     try {
-      const id = await createSkill(name);
-      router.push(`/skills/${id}`);
+      router.push(`/skills/${await createSkill(trimmed)}`);
     } catch (caught) {
       setError(errorMessage(caught));
     }
   }
 
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <Field invalid={error !== null}>
+        <FieldLabel>Name</FieldLabel>
+        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Incident summaries" autoFocus />
+        <FieldDescription>You can change the name later in the skill’s frontmatter.</FieldDescription>
+      </Field>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <Button type="submit" data-variant="solid" disabled={!name.trim()}>
+          Create and open
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function SkillsLibrary({ initialSkills }: { initialSkills?: LibraryData | null }) {
+  const skills = useSkillLibrary(initialSkills ?? undefined);
+  const categories = useCategories();
+  const github = useGithubStatus();
+
+  const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState(ALL_CATEGORIES);
+  const [error, setError] = useState<string | null>(null);
+
   const needle = query.trim().toLowerCase();
+  const isFiltered = needle !== '' || categoryFilter !== ALL_CATEGORIES;
   const visibleSkills = (skills ?? []).filter((skill) => {
     const matchesCategory =
       categoryFilter === ALL_CATEGORIES ||
@@ -86,82 +143,85 @@ export function SkillsLibrary() {
   });
 
   const categoryOptions = categories ?? [];
-  const isConnected = github?.connected ?? false;
+  const filterChoices = [
+    { value: ALL_CATEGORIES, label: 'All categories' },
+    { value: UNCATEGORISED, label: 'Uncategorized' },
+    ...categoryOptions.map((category) => ({ value: category.id, label: category.name })),
+  ];
+  const hasSkills = skills !== undefined && skills.length > 0;
   const countLabel =
-    skills === undefined ? 'Loading skills…' : `${skills.length} skill${skills.length === 1 ? '' : 's'} in your library`;
+    skills === undefined
+      ? 'Loading…'
+      : isFiltered
+        ? `${visibleSkills.length} of ${skills.length} skills`
+        : `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 md:py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
       <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="flex flex-col gap-1">
-          <p className="font-mono text-xs uppercase tracking-wide text-muted-foreground">Skill Studio</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Skills</h1>
-          <p className="text-sm text-muted-foreground">{countLabel}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Skills</h1>
+          <p className="text-sm text-muted-foreground tabular-nums">{countLabel}</p>
         </div>
-        <div role="group" aria-label="Library tools" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap md:justify-end">
-          <button
-            type="button"
-            aria-expanded={panel === 'create'}
-            aria-controls="library-panel"
-            onClick={() => togglePanel('create')}
-            className={buttonPrimary}
+        <div role="group" aria-label="Library actions" className="flex flex-wrap gap-2 md:justify-end">
+          <ToolDialog
+            variant="solid"
+            trigger={
+              <>
+                <Plus aria-hidden="true" className="size-4" />
+                New skill
+              </>
+            }
+            title="New skill"
+            description="Creates a SKILL.md with frontmatter and a starter outline."
           >
-            New skill
-          </button>
-          <button
-            type="button"
-            aria-expanded={panel === 'import'}
-            aria-controls="library-panel"
-            onClick={() => togglePanel('import')}
-            className={buttonSecondary}
+            <CreateSkillForm />
+          </ToolDialog>
+          <ToolDialog
+            wide
+            trigger={
+              <>
+                <Upload aria-hidden="true" className="size-4" />
+                Import
+              </>
+            }
+            title="Import skills"
+            description="Add SKILL.md files from a folder or a ZIP. A skill whose folder name is already in the library is skipped."
           >
-            Import skills
-          </button>
-          <Link href="/settings#github" className={buttonSecondary}>
+            <ImportPanel />
+          </ToolDialog>
+          {hasSkills && (
+            <ToolDialog
+              trigger={
+                <>
+                  <Download aria-hidden="true" className="size-4" />
+                  Export
+                </>
+              }
+              title="Export skills"
+              description="Writes each skill to its own folder as SKILL.md, ready to copy into a project."
+            >
+              <ExportPanel totalCount={skills.length} shownIds={isFiltered ? visibleSkills.map((skill) => skill.id) : null} />
+            </ToolDialog>
+          )}
+          <ToolDialog
+            trigger={
+              <>
+                <Tags aria-hidden="true" className="size-4" />
+                Categories
+              </>
+            }
+            title="Categories"
+            description="Group skills to filter the library and to organize exports."
+          >
+            <CategoryManager categories={categoryOptions} />
+          </ToolDialog>
+          <Button render={<Link href="/settings#github" />} data-variant="ghost" className="no-underline">
             <GithubLogo />
-            {isConnected ? `@${github?.login}` : 'Connect GitHub'}
-          </Link>
-          <button
-            type="button"
-            aria-expanded={panel === 'categories'}
-            aria-controls="library-panel"
-            onClick={() => togglePanel('categories')}
-            className={buttonSecondary}
-          >
-            Categories
-          </button>
+            {github?.connected ? `@${github.login}` : 'Connect GitHub'}
+          </Button>
         </div>
       </header>
-
-      {panel && (
-        <section
-          id="library-panel"
-          aria-label={PANEL_LABELS[panel]}
-          className="rounded-lg border border-border bg-muted/40 p-4 md:p-6"
-        >
-          {panel === 'create' && (
-            <form onSubmit={handleCreate} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <label htmlFor="new-skill" className="text-sm font-medium text-foreground">
-                  Skill name
-                </label>
-                <input
-                  id="new-skill"
-                  value={newName}
-                  onChange={(event) => setNewName(event.target.value)}
-                  placeholder="e.g. Incident summaries"
-                  className={fieldInput}
-                />
-              </div>
-              <button type="submit" disabled={!newName.trim()} className={`${buttonPrimary} w-full sm:w-auto`}>
-                Create skill
-              </button>
-            </form>
-          )}
-          {panel === 'import' && <ImportPanel />}
-          {panel === 'categories' && <CategoryManager categories={categoryOptions} />}
-        </section>
-      )}
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -174,40 +234,29 @@ export function SkillsLibrary() {
           Your skills
         </h2>
 
-        {skills && skills.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_14rem]">
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label htmlFor="skill-search" className="text-sm font-medium text-foreground">
-                Search
-              </label>
-              <input
-                id="skill-search"
+        {hasSkills && (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
                 type="search"
+                aria-label="Search skills"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Name, id, or description"
-                className={fieldInput}
+                placeholder="Search by name, folder or description"
+                className="w-full pl-8"
               />
             </div>
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label htmlFor="category-filter" className="text-sm font-medium text-foreground">
-                Category
-              </label>
-              <select
-                id="category-filter"
-                value={categoryFilter}
-                onChange={(event) => setCategoryFilter(event.target.value)}
-                className={fieldInput}
-              >
-                <option value={ALL_CATEGORIES}>All categories</option>
-                <option value={UNCATEGORISED}>Uncategorised</option>
-                {categoryOptions.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <ChoiceSelect
+              aria-label="Category"
+              items={filterChoices}
+              value={categoryFilter}
+              onValueChange={setCategoryFilter}
+              className="sm:w-52"
+            />
           </div>
         )}
 
@@ -217,14 +266,21 @@ export function SkillsLibrary() {
           </p>
         )}
         {skills?.length === 0 && <EmptyLibrary onError={setError} />}
-        {skills && skills.length > 0 && visibleSkills.length === 0 && (
-          <p className="rounded-lg border border-border p-6 text-sm text-pretty text-muted-foreground">
-            No skills match these filters.
-          </p>
+        {hasSkills && visibleSkills.length === 0 && (
+          <div className="flex flex-col items-start gap-2 rounded-lg border border-border p-6">
+            <p className="text-sm text-muted-foreground">No skills match these filters.</p>
+            <Button
+              data-size="sm"
+              onClick={() => {
+                setQuery('');
+                setCategoryFilter(ALL_CATEGORIES);
+              }}
+            >
+              Clear filters
+            </Button>
+          </div>
         )}
-        {visibleSkills.length > 0 && (
-          <SkillsTable skills={visibleSkills} categories={categoryOptions} onError={setError} />
-        )}
+        {visibleSkills.length > 0 && <SkillsTable skills={visibleSkills} categories={categoryOptions} onError={setError} />}
       </section>
     </main>
   );

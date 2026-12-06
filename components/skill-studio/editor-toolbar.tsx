@@ -1,11 +1,14 @@
-import { ChevronDown, ChevronUp, Eye, PenLine, Redo2, Undo2, type LucideIcon } from 'lucide-react';
-import type { EditorMode } from './types';
-import { iconButton, segmentedGroup, segmentedItem } from './ui-classes';
+'use client';
 
-const MODES: ReadonlyArray<{ value: EditorMode; label: string; icon: LucideIcon }> = [
-  { value: 'edit', label: 'Edit', icon: PenLine },
-  { value: 'preview', label: 'Preview', icon: Eye },
-];
+import { ChevronDown, ChevronUp, Eye, PenLine, Redo2, Undo2 } from 'lucide-react';
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control';
+import { Toolbar, ToolbarButton, ToolbarSeparator } from '@ui-sdk/react/toolbar';
+import { IconButton } from '@/components/ui/icon-button';
+import type { EditorMode } from './types';
 
 interface EditorToolbarProps {
   mode: EditorMode;
@@ -32,57 +35,43 @@ export function EditorToolbar({
   const hasIssues = issueCount > 0;
 
   return (
-    <div
-      role="toolbar"
-      aria-label="Editor"
-      className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 md:px-4"
-    >
-      <div className="flex items-center gap-1">
-        <div role="group" aria-label="Mode" className={segmentedGroup}>
-          {MODES.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => onModeChange(value)}
-              className={segmentedItem}
-            >
-              <Icon aria-hidden="true" className="size-4" />
-              {label}
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canEdit} onClick={onUndo} className={iconButton}>
-          <Undo2 aria-hidden="true" className="size-4" />
-        </button>
-        <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!canEdit} onClick={onRedo} className={iconButton}>
-          <Redo2 aria-hidden="true" className="size-4" />
-        </button>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-1.5 md:px-4">
+      <SegmentedControl
+        aria-label="View"
+        value={mode}
+        onValueChange={(next) => {
+          if (next === 'edit' || next === 'preview') onModeChange(next);
+        }}
+      >
+        <SegmentedControlIndicator />
+        <SegmentedControlItem value="edit">
+          <PenLine aria-hidden="true" className="size-4" />
+          Edit
+        </SegmentedControlItem>
+        <SegmentedControlItem value="preview">
+          <Eye aria-hidden="true" className="size-4" />
+          Preview
+        </SegmentedControlItem>
+      </SegmentedControl>
 
-      <div className="flex items-center gap-1">
-        <p aria-live="polite" className="mr-1 text-xs tabular-nums text-muted-foreground">
-          {hasIssues ? `${issuePosition} of ${issueCount} issues` : 'No located issues'}
-        </p>
-        <button
-          type="button"
-          aria-label="Previous issue"
-          disabled={!canEdit || !hasIssues}
-          onClick={onPreviousIssue}
-          className={iconButton}
-        >
+      <Toolbar aria-label="Editor" className="flex items-center gap-0.5 border-0 bg-transparent p-0">
+        <IconButton render={<ToolbarButton />} label="Undo" shortcut="mod+z" disabled={!canEdit} onClick={onUndo}>
+          <Undo2 aria-hidden="true" className="size-4" />
+        </IconButton>
+        <IconButton render={<ToolbarButton />} label="Redo" shortcut="mod+shift+z" disabled={!canEdit} onClick={onRedo}>
+          <Redo2 aria-hidden="true" className="size-4" />
+        </IconButton>
+        <ToolbarSeparator className="mx-1 h-5" />
+        <IconButton render={<ToolbarButton />} label="Previous issue" disabled={!canEdit || !hasIssues} onClick={onPreviousIssue}>
           <ChevronUp aria-hidden="true" className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label="Next issue"
-          disabled={!canEdit || !hasIssues}
-          onClick={onNextIssue}
-          className={iconButton}
-        >
+        </IconButton>
+        <span aria-live="polite" className="min-w-20 px-1 text-center text-xs tabular-nums text-muted-foreground">
+          {hasIssues ? `Issue ${issuePosition} of ${issueCount}` : 'No issues in text'}
+        </span>
+        <IconButton render={<ToolbarButton />} label="Next issue" disabled={!canEdit || !hasIssues} onClick={onNextIssue}>
           <ChevronDown aria-hidden="true" className="size-4" />
-        </button>
-      </div>
+        </IconButton>
+      </Toolbar>
     </div>
   );
 }

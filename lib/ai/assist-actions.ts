@@ -18,3 +18,7 @@ export const ASSIST_GUIDANCE: Record<AssistAction, string> = {
     'Add the concrete detail an agent needs to act correctly, such as steps, criteria, or a short example. Do not add new requirements.',
   rewrite: 'Restructure the passage and reword it from scratch while keeping the same meaning and requirements.',
 };
+
+export function isAssistAction(value: unknown): value is AssistAction {
+  return typeof value === 'string' && (ASSIST_ACTIONS as readonly string[]).includes(value);
+}

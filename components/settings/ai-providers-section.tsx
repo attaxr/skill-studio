@@ -5,7 +5,11 @@ import type { Id } from '@/convex/_generated/dataModel';
 import { PROVIDER_PRESETS, type ProviderKind } from '@/lib/ai/providers';
 import { useAiProviderActions, useAiProviders } from '@/lib/hooks/use-settings';
 import { errorMessage } from '@/lib/hooks/use-skills';
-import { buttonDanger, buttonPrimary, buttonSecondary } from '@/components/skill-studio/ui-classes';
+import { CheckCircle2, CircleAlert, MoreHorizontal, Plus } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import { confirm } from '@ui-sdk/react/alert-dialog';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
+import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { emptyDraft, ProviderForm, type ProviderDraft } from './provider-form';
 
 type Provider = NonNullable<ReturnType<typeof useAiProviders>>[number];
@@ -33,47 +37,60 @@ function draftFor(editor: Exclude<Editor, null>): ProviderDraft {
 interface ProviderRowProps {
   provider: Provider;
   outcome: TestOutcome | null;
-  isTesting: boolean;
-  isBusy: boolean;
-  onTest: () => void;
+  onTest: () => Promise<void>;
   onEdit: () => void;
   onRemove: () => void;
 }
 
-function ProviderRow({ provider, outcome, isTesting, isBusy, onTest, onEdit, onRemove }: ProviderRowProps) {
+function ProviderRow({ provider, outcome, onTest, onEdit, onRemove }: ProviderRowProps) {
   const presetLabel = PROVIDER_PRESETS[provider.kind as ProviderKind]?.label;
-  const keyLabel = provider.keyHint ? `Key ends with ${provider.keyHint}` : 'Key saved';
+  const keyLabel = provider.keyHint ? `key …${provider.keyHint}` : 'key saved';
 
   return (
-    <li className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-      <div className="flex min-w-0 flex-col gap-1">
+    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:gap-4">
+      <Radio value={provider.id} aria-label={`Use ${provider.label} for AI features`} className="mt-0.5 shrink-0">
+        <RadioIndicator />
+      </Radio>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="font-medium text-foreground">{provider.label}</span>
-          {presetLabel && <span className="text-xs text-muted-foreground">{presetLabel}</span>}
+          <span className="font-medium">{provider.label}</span>
+          {presetLabel && presetLabel !== provider.label && <span className="text-xs text-muted-foreground">{presetLabel}</span>}
+          {provider.isDefault && (
+            <span className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">Used for AI</span>
+          )}
         </div>
-        <p className="truncate font-mono text-xs text-muted-foreground">{provider.baseUrl}</p>
-        <p className="text-xs text-muted-foreground">
-          {provider.model ? `Model ${provider.model}` : 'No default model'} · {keyLabel}
+        <p className="truncate text-xs text-muted-foreground">
+          <span className="font-mono">{provider.model ?? 'no model'}</span> · {keyLabel} ·{' '}
+          <span className="font-mono">{provider.baseUrl}</span>
         </p>
         {outcome && (
-          <p role="status" className={`pt-1 text-sm ${outcome.ok ? 'text-foreground' : 'text-destructive'}`}>
+          <p role="status" className={`flex items-center gap-1.5 pt-1 text-sm ${outcome.ok ? 'text-success' : 'text-destructive'}`}>
+            {outcome.ok ? (
+              <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+            ) : (
+              <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+            )}
             {outcome.message}
           </p>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-2 lg:flex lg:shrink-0">
-        <button type="button" onClick={onTest} disabled={isBusy} className={buttonSecondary}>
-          {isTesting ? 'Testing…' : 'Test'}
-          <span className="sr-only"> {provider.label}</span>
-        </button>
-        <button type="button" onClick={onEdit} disabled={isBusy} className={buttonSecondary}>
-          Edit
-          <span className="sr-only"> {provider.label}</span>
-        </button>
-        <button type="button" onClick={onRemove} disabled={isBusy} className={buttonDanger}>
-          Remove
-          <span className="sr-only"> {provider.label}</span>
-        </button>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button data-size="sm" onClick={onTest}>
+          Test<span className="sr-only"> {provider.label}</span>
+        </Button>
+        <Button data-size="sm" onClick={onEdit}>
+          Edit<span className="sr-only"> {provider.label}</span>
+        </Button>
+        <Menu>
+          <MenuTrigger data-variant="ghost" aria-label={`More actions for ${provider.label}`} className="size-8 px-0">
+            <MoreHorizontal aria-hidden="true" className="size-4" />
+          </MenuTrigger>
+          <MenuContent align="end">
+            <MenuItem destructive onSelect={onRemove}>
+              Remove provider
+            </MenuItem>
+          </MenuContent>
+        </Menu>
       </div>
     </li>
   );
@@ -81,21 +98,26 @@ function ProviderRow({ provider, outcome, isTesting, isBusy, onTest, onEdit, onR
 
 export function AiProvidersSection() {
   const providers = useAiProviders();
-  const { save, remove, test } = useAiProviderActions();
+  const { save, remove, test, setDefault } = useAiProviderActions();
   const [editor, setEditor] = useState<Editor>(null);
-  const [testingId, setTestingId] = useState<ProviderId | null>(null);
   const [outcomes, setOutcomes] = useState<Partial<Record<ProviderId, TestOutcome>>>({});
   const [error, setError] = useState<string | null>(null);
 
   async function runTest(id: ProviderId) {
-    setTestingId(id);
     try {
       const outcome = await test({ id });
       setOutcomes((current) => ({ ...current, [id]: outcome }));
     } catch (caught) {
       setOutcomes((current) => ({ ...current, [id]: { ok: false, message: errorMessage(caught) } }));
-    } finally {
-      setTestingId(null);
+    }
+  }
+
+  async function chooseDefault(id: string) {
+    setError(null);
+    try {
+      await setDefault({ id: id as ProviderId });
+    } catch (caught) {
+      setError(errorMessage(caught));
     }
   }
 
@@ -114,7 +136,12 @@ export function AiProvidersSection() {
   }
 
   async function handleRemove(provider: Provider) {
-    if (!window.confirm(`Remove ${provider.label}? Its saved API key will be deleted.`)) return;
+    const agreed = await confirm({
+      title: `Remove ${provider.label}?`,
+      description: 'Its saved API key is deleted. AI features switch to another provider if you have one.',
+      confirmLabel: 'Remove provider',
+    });
+    if (!agreed) return;
     setError(null);
     try {
       await remove({ id: provider.id });
@@ -132,13 +159,14 @@ export function AiProvidersSection() {
             AI providers
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Save the API keys, base URLs, and models you use. Test a connection to confirm the key and endpoint work.
+            AI review and selection edits use the provider you pick here. Keys are encrypted before they are stored.
           </p>
         </div>
         {editor === null && (
-          <button type="button" onClick={() => setEditor({ mode: 'create' })} className={buttonPrimary}>
+          <Button data-variant="solid" onClick={() => setEditor({ mode: 'create' })}>
+            <Plus aria-hidden="true" className="size-4" />
             Add provider
-          </button>
+          </Button>
         )}
       </div>
 
@@ -165,24 +193,28 @@ export function AiProvidersSection() {
       )}
       {providers?.length === 0 && (
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-          No providers yet. Add one to save its API key, base URL, and model.
+          No provider yet. Add one to turn on AI review and selection edits; the rule-based checks work without it.
         </p>
       )}
       {providers && providers.length > 0 && (
-        <ul aria-label="Configured AI providers" className="divide-y divide-border border-y border-border">
+        <RadioGroup
+          aria-label="Provider used for AI features"
+          value={providers.find((provider) => provider.isDefault)?.id ?? null}
+          onValueChange={(next) => next && void chooseDefault(next)}
+          render={<ul />}
+          className="divide-y divide-border border-y border-border"
+        >
           {providers.map((provider) => (
             <ProviderRow
               key={provider.id}
               provider={provider}
               outcome={outcomes[provider.id] ?? provider.lastTest}
-              isTesting={testingId === provider.id}
-              isBusy={testingId !== null}
-              onTest={() => void runTest(provider.id)}
+              onTest={() => runTest(provider.id)}
               onEdit={() => setEditor({ mode: 'edit', provider })}
               onRemove={() => void handleRemove(provider)}
             />
           ))}
-        </ul>
+        </RadioGroup>
       )}
     </section>
   );

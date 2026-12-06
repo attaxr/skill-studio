@@ -1,5 +1,8 @@
 import { SkillsLibrary } from '@/components/skill-library/skills-library';
+import { getCachedLibrary } from '@/lib/server/library';
 
-export default function Page() {
-  return <SkillsLibrary />;
+export const instant = true;
+
+export default async function Page() {
+  return <SkillsLibrary initialSkills={await getCachedLibrary()} />;
 }

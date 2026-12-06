@@ -1,0 +1,173 @@
+import { ConvexError, v } from 'convex/values';
+import { z } from 'zod';
+import type { Doc } from './_generated/dataModel';
+import { internal } from './_generated/api';
+import { action, type ActionCtx } from './_generated/server';
+import { openSecret } from '../lib/security/vault';
+import { PROVIDER_PRESETS, type ProviderKind } from '../lib/ai/providers';
+import { ASSIST_GUIDANCE, isAssistAction } from '../lib/ai/assist-actions';
+import { aiFindingKey } from '../lib/analysis/keys';
+
+const REQUEST_TIMEOUT_MS = 55_000;
+const ANTHROPIC_VERSION = '2023-06-01';
+const MAX_OUTPUT_TOKENS = 4096;
+const MAX_REVIEW_LENGTH = 60_000;
+const MAX_SELECTION_LENGTH = 8_000;
+const DOCUMENT_CONTEXT_LENGTH = 20_000;
+const MAX_FINDINGS = 15;
+
+const findingSchema = z.object({
+  category: z.enum(['clarity', 'instructions', 'redundancy', 'structure', 'style']),
+  severity: z.enum(['error', 'warning', 'suggestion']),
+  kind: z.enum(['objective', 'subjective']),
+  confidence: z.enum(['high', 'medium', 'low']),
+  title: z.string().min(1),
+  explanation: z.string(),
+  suggestion: z.string(),
+  quote: z.string(),
+  replacement: z.string(),
+});
+const reviewSchema = z.object({ findings: z.array(z.unknown()) });
+
+const REVIEW_PROMPT = [
+  'You review SKILL.md files. A SKILL.md file is Markdown with YAML frontmatter that an AI agent loads and follows as instructions.',
+  'Find problems that would change how well an agent performs the skill: ambiguous instructions (undefined terms, vague criteria),',
+  'conflicting requirements, missing trigger conditions or steps, unnecessary or repeated content, poor structure, and generic AI-style writing',
+  '(filler, stock phrases, chatty openers, empty transitions).',
+  'Rules:',
+  '- Report only issues that matter. Do not flag a sentence merely because it is formal or well written.',
+  '- Never suggest changing the frontmatter name field. The author chose it and it must stay as written.',
+  '- kind is "objective" for verifiable problems (contradictions, missing required information, broken structure) and "subjective" for style or judgment.',
+  '- Set confidence honestly. Use "high" only when the problem is clear from the text.',
+  '- quote is copied exactly from the document, character for character, at most 300 characters, so it can be located.',
+  '- replacement is improved text for the quote, or an empty string when the fix needs a decision from the author.',
+  `- Return at most ${MAX_FINDINGS} findings, most important first. Return an empty list when the skill is solid.`,
+  'Reply with JSON only, no prose and no code fence, in this shape:',
+  '{"findings":[{"category":"clarity|instructions|redundancy|structure|style","severity":"error|warning|suggestion","kind":"objective|subjective","confidence":"high|medium|low","title":"","explanation":"","suggestion":"","quote":"","replacement":""}]}',
+].join('\n');
+
+const ASSIST_PROMPT = [
+  'You edit one selected passage of a SKILL.md file. The file contains instructions that an AI agent follows.',
+  'Rewrite only the selected passage. Keep its meaning and every instruction and constraint.',
+  'Keep identifiers, file paths, commands, code, links, Markdown syntax and the frontmatter name value intact.',
+  'Match the document language and tone. Do not add requirements the author did not state.',
+  'Return only the replacement text, with no preface, explanation, quotation marks, or code fence.',
+].join(' ');
+
+async function defaultProvider(ctx: ActionCtx): Promise<Doc<'aiProviders'>> {
+  const provider = await ctx.runQuery(internal.aiProviders.readDefaultProvider, {});
+  if (!provider) throw new ConvexError('Add an AI provider in Settings to use AI features.');
+  if (!provider.model) throw new ConvexError(`Set a model ID for ${provider.label} in Settings.`);
+  return provider;
+}
+
+async function readError(response: Response): Promise<string> {
+  if (response.status === 401 || response.status === 403) return 'The AI provider rejected the API key. Check it in Settings.';
+  if (response.status === 404) return 'The AI provider did not recognise the model or base URL. Check them in Settings.';
+  if (response.status === 429) return 'The AI provider is rate limiting requests. Wait a moment and try again.';
+  return `The AI provider responded with HTTP ${response.status}. Try again.`;
+}
+
+async function complete(provider: Doc<'aiProviders'>, system: string, prompt: string): Promise<string> {
+  const apiKey = await openSecret({ ciphertext: provider.ciphertext, iv: provider.iv });
+  const protocol = PROVIDER_PRESETS[provider.kind as ProviderKind]?.protocol ?? 'openai';
+  const isAnthropic = protocol === 'anthropic';
+
+  let response: Response;
+  try {
+    response = await fetch(isAnthropic ? `${provider.baseUrl}/messages` : `${provider.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: isAnthropic
+        ? { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION }
+        : { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify(
+        isAnthropic
+          ? { model: provider.model, max_tokens: MAX_OUTPUT_TOKENS, system, messages: [{ role: 'user', content: prompt }] }
+          : {
+              model: provider.model,
+              max_tokens: MAX_OUTPUT_TOKENS,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: prompt },
+              ],
+            },
+      ),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    throw new ConvexError('Could not reach the AI provider. Check the base URL in Settings and try again.');
+  }
+  if (!response.ok) throw new ConvexError(await readError(response));
+
+  const body = (await response.json().catch(() => null)) as {
+    content?: Array<{ type?: string; text?: string }>;
+    choices?: Array<{ message?: { content?: string } }>;
+  } | null;
+  const text = isAnthropic
+    ? (body?.content ?? []).filter((part) => part.type === 'text').map((part) => part.text ?? '').join('')
+    : (body?.choices?.[0]?.message?.content ?? '');
+  if (!text.trim()) throw new ConvexError('The AI provider returned an empty answer. Try again.');
+  return text;
+}
+
+export function parseFindings(text: string) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new ConvexError('The AI review came back in an unexpected format. Try again.');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new ConvexError('The AI review came back in an unexpected format. Try again.');
+  }
+  const parsed = reviewSchema.safeParse(raw);
+  if (!parsed.success) throw new ConvexError('The AI review came back in an unexpected format. Try again.');
+  // Drop malformed items instead of failing the whole review.
+  return parsed.data.findings
+    .map((item) => findingSchema.safeParse(item))
+    .flatMap((result) => (result.success ? [result.data] : []))
+    .slice(0, MAX_FINDINGS);
+}
+
+export const review = action({
+  args: { skillId: v.id('skills'), content: v.string() },
+  handler: async (ctx, { skillId, content }) => {
+    if (!content.trim()) throw new ConvexError('The skill is empty. Write something to review first.');
+    if (content.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long for one AI review.');
+    const provider = await defaultProvider(ctx);
+    const findings = parseFindings(await complete(provider, REVIEW_PROMPT, `Review this SKILL.md file.\n\n<skill>\n${content}\n</skill>`));
+    await ctx.runMutation(internal.recommendations.storeAiFindings, {
+      skillId,
+      findings: findings.map((finding) => ({ key: aiFindingKey(finding), finding })),
+    });
+    return { count: findings.length, provider: provider.label };
+  },
+});
+
+export const assist = action({
+  args: { action: v.string(), selection: v.string(), document: v.string() },
+  handler: async (ctx, args) => {
+    if (!isAssistAction(args.action)) throw new ConvexError('Choose an editing action.');
+    if (!args.selection.trim()) throw new ConvexError('Select some text first.');
+    if (args.selection.length > MAX_SELECTION_LENGTH) {
+      throw new ConvexError('The selection is too long to edit at once. Select a smaller passage.');
+    }
+    const provider = await defaultProvider(ctx);
+    const text = await complete(
+      provider,
+      ASSIST_PROMPT,
+      [
+        `Action: ${ASSIST_GUIDANCE[args.action]}`,
+        '<document>',
+        args.document.slice(0, DOCUMENT_CONTEXT_LENGTH),
+        '</document>',
+        '<selection>',
+        args.selection,
+        '</selection>',
+      ].join('\n'),
+    );
+    const replacement = text.trim().replace(/^```[\w-]*\n([\s\S]*?)\n```$/, '$1').trim();
+    if (!replacement) throw new ConvexError('The AI edit came back empty. Try again.');
+    return { replacement, provider: provider.label };
+  },
+});

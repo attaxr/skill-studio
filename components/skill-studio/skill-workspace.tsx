@@ -3,12 +3,19 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
+import { Download, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import { confirm } from '@ui-sdk/react/alert-dialog';
+import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu';
+import { toast } from '@ui-sdk/react/toast';
+import { reviewSkill } from '@/app/actions';
 import { analyzeSkill, findingKey, type AiFinding, type Finding, type TextFix } from '@/lib/analysis';
 import { applyTextChanges, type TextChange } from '@/lib/editing/changes';
 import { planAddSection, planDeleteSection, planMoveSection } from '@/lib/editing/sections';
-import { requestAiReview } from '@/lib/hooks/use-ai-editing';
 import { errorMessage, useRecommendations, useSkillDocument, useSkillMutations } from '@/lib/hooks/use-skills';
-import type { SkillDocument } from '@/lib/skills/model';
+import { SKILL_FILE_NAME, type SkillDocument } from '@/lib/skills/model';
+import type { SkillData } from '@/lib/hooks/use-skills';
+import { downloadBlob } from '@/lib/skills/export';
 import { AnalysisPanel } from './analysis-panel';
 import { EditorToolbar } from './editor-toolbar';
 import { MarkdownPreview } from './markdown-preview';
@@ -17,11 +24,11 @@ import { SkillEditor } from './skill-editor';
 import type {
   AiReviewState,
   EditorActions,
+  EditorHighlight,
   EditorMode,
   SectionActions,
   TextSelection,
 } from './types';
-import { buttonDanger, buttonPrimary } from './ui-classes';
 
 const AUTOSAVE_DELAY_MS = 1200;
 const STALE_EDIT_MESSAGE = 'The text changed before this edit could be applied. Select it again and retry.';
@@ -34,11 +41,13 @@ const isLocated = (finding: Finding): finding is LocatedFinding => finding.from 
 
 interface SkillWorkspaceProps {
   skillId: string;
+  /** The server-rendered copy, so the editor paints before the live subscription connects. */
+  initialSkill?: SkillData;
   onDeleted: () => void;
 }
 
-export function SkillWorkspace({ skillId, onDeleted }: SkillWorkspaceProps) {
-  const skill = useSkillDocument(skillId);
+export function SkillWorkspace({ skillId, initialSkill, onDeleted }: SkillWorkspaceProps) {
+  const skill = useSkillDocument(skillId, initialSkill);
   if (skill === undefined) {
     return (
       <p role="status" className="p-6 text-sm text-muted-foreground">
@@ -57,11 +66,10 @@ export function SkillWorkspace({ skillId, onDeleted }: SkillWorkspaceProps) {
 }
 
 function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted: () => void }) {
-  const { saveSkill, removeSkill, replaceAiFindings, dismissFinding, restoreDismissed, recordAnalysis } =
-    useSkillMutations();
+  const { saveSkill, removeSkill, dismissFinding, restoreDismissed, recordAnalysis } = useSkillMutations();
   const recommendations = useRecommendations(skill.id);
 
-  const [initialValue] = useState(skill.content);
+  const [initialValue, setInitialValue] = useState(skill.content);
   const [draft, setDraft] = useState(skill.content);
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [mode, setMode] = useState<EditorMode>('edit');
@@ -86,12 +94,23 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     () => new Set((recommendations ?? []).filter((item) => item.status === 'dismissed').map((item) => item.key)),
     [recommendations],
   );
-  const report = useMemo(() => analyzeSkill(draft, skill.id, aiFindings), [draft, skill.id, aiFindings]);
+  // The folder name is the slug, never the database id, so the name rules compare like with like.
+  const report = useMemo(() => analyzeSkill(draft, skill.slug, aiFindings), [draft, skill.slug, aiFindings]);
   const findings = useMemo(
     () => report.findings.filter((finding) => !dismissedKeys.has(findingKey(finding))),
     [report, dismissedKeys],
   );
   const issues = useMemo(() => findings.filter(isLocated), [findings]);
+  const highlights = useMemo<EditorHighlight[]>(
+    () =>
+      issues.map((issue) => ({
+        from: issue.from,
+        to: issue.to ?? issue.from,
+        severity: issue.severity,
+        title: issue.title,
+      })),
+    [issues],
+  );
   const issuePosition = issues.length === 0 ? 0 : Math.min(issueIndex, issues.length - 1) + 1;
   const isDirty = draft !== skill.content;
   const alertMessage = saveError ?? notice;
@@ -105,6 +124,15 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
           ? { status: 'idle' }
           : { status: 'done', count: aiFindings.length };
   const isStale = skill.aiReviewedAt !== null && Date.parse(skill.updatedAt) > skill.aiReviewedAt;
+
+  // A newer copy arrived from the server (another tab, or a stale first paint) and nothing local is unsaved: show it.
+  useEffect(() => {
+    if (skill.content === savedContentRef.current || draft !== savedContentRef.current) return;
+    savedContentRef.current = skill.content;
+    setInitialValue(skill.content);
+    setDraft(skill.content);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skill.content]);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -122,7 +150,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     try {
       const saved = await saveSkill(skill.id, snapshot);
       savedContentRef.current = snapshot;
-      await recordAnalysis(skill.id, saved.versionId, analyzeSkill(snapshot, skill.id, aiFindings));
+      await recordAnalysis(skill.id, saved.versionId, analyzeSkill(snapshot, skill.slug, aiFindings));
     } catch (caught) {
       setSaveError(errorMessage(caught));
     } finally {
@@ -135,7 +163,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   });
 
   useEffect(() => {
-    if (!isDirty || isSaving || saveError) return;
+    if (draft === savedContentRef.current || isSaving || saveError) return;
     const timer = window.setTimeout(() => void saveRef.current(), AUTOSAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [draft, isDirty, isSaving, saveError]);
@@ -146,13 +174,23 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   }
 
   async function remove() {
-    if (!window.confirm(`Delete “${skill.name}”? This cannot be undone.`)) return;
+    const agreed = await confirm({
+      title: `Delete “${skill.name}”?`,
+      description: 'The skill and its version history are removed. This cannot be undone.',
+      confirmLabel: 'Delete skill',
+    });
+    if (!agreed) return;
     try {
       await removeSkill(skill.id);
+      toast(`Deleted “${skill.name}”`);
       onDeleted();
     } catch (caught) {
       setNotice(errorMessage(caught));
     }
+  }
+
+  function downloadFile() {
+    downloadBlob(new Blob([draft], { type: 'text/markdown' }), `${skill.slug}-${SKILL_FILE_NAME}`);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -209,13 +247,14 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
 
   async function runAiReview() {
     setAiRun({ status: 'running' });
-    try {
-      const { findings: reviewed } = await requestAiReview(draft);
-      await replaceAiFindings(skill.id, reviewed);
-      setAiRun({ status: 'idle' });
-    } catch (caught) {
-      setAiRun({ status: 'error', message: errorMessage(caught) });
+    const result = await reviewSkill(skill.id, draft);
+    if (!result.ok) {
+      setAiRun({ status: 'error', message: result.error });
+      return;
     }
+    setAiRun({ status: 'idle' });
+    const { count, provider } = result.data;
+    toast(count === 0 ? `${provider} found nothing to change.` : `${provider} found ${count} ${count === 1 ? 'issue' : 'issues'}.`);
   }
 
   async function dismiss(finding: Finding) {
@@ -249,8 +288,8 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   };
 
   return (
-    <section aria-labelledby="workspace-title" onKeyDown={handleKeyDown} className="flex min-h-dvh min-w-0 flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border px-4 py-3 md:px-6">
+    <section aria-labelledby="workspace-title" onKeyDown={handleKeyDown} className="flex min-w-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3 md:px-6">
         <div className="min-w-0">
           <p className="truncate font-mono text-xs text-muted-foreground">{skill.slug}/SKILL.md</p>
           <h1 id="workspace-title" className="truncate text-lg font-semibold tracking-tight">
@@ -258,7 +297,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <span role="status" className="text-xs text-muted-foreground">
+          <span role="status" className="text-xs text-muted-foreground tabular-nums">
             {isSaving
               ? 'Saving…'
               : saveError
@@ -267,12 +306,29 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
                   ? 'Unsaved changes'
                   : 'All changes saved'}
           </span>
-          <button type="button" onClick={remove} className={buttonDanger}>
-            Delete
-          </button>
-          <button type="button" onClick={save} disabled={!isDirty || isSaving} className={buttonPrimary}>
+          <Button data-variant="solid" onClick={save} disabled={!isDirty || isSaving}>
             Save
-          </button>
+          </Button>
+          <Menu>
+            <MenuTrigger data-variant="ghost" aria-label="More actions" className="size-8 px-0">
+              <MoreHorizontal aria-hidden="true" className="size-4" />
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem onSelect={downloadFile}>
+                <MenuItemIcon>
+                  <Download aria-hidden="true" className="size-4" />
+                </MenuItemIcon>
+                Download {SKILL_FILE_NAME}
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem destructive onSelect={() => void remove()}>
+                <MenuItemIcon>
+                  <Trash2 aria-hidden="true" className="size-4" />
+                </MenuItemIcon>
+                Delete skill
+              </MenuItem>
+            </MenuContent>
+          </Menu>
         </div>
       </header>
 
@@ -299,6 +355,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
               initialValue={initialValue}
               label={`Editing ${skill.name}`}
               isVisible={mode === 'edit'}
+              highlights={highlights}
               onChange={handleDraftChange}
               onSelectionChange={setSelection}
               viewRef={viewRef}

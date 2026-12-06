@@ -1,6 +1,9 @@
 'use client';
 
+import { ConvexQueryClient } from '@convex-dev/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConvexProvider, ConvexReactClient } from 'convex/react';
+import { OverlayHost } from '@ui-sdk/react/overlays';
 import { useState, type ReactNode } from 'react';
 
 function getAbsoluteConvexUrl(): string | null {
@@ -14,13 +17,42 @@ function getAbsoluteConvexUrl(): string | null {
   }
 }
 
-export function ConvexClientProvider({ children }: { children: ReactNode }) {
-  const [convex] = useState(() => {
-    const url = getAbsoluteConvexUrl();
-    return url ? new ConvexReactClient(url) : null;
+function createClients() {
+  const url = getAbsoluteConvexUrl();
+  if (!url) return null;
+  const isServer = typeof window === 'undefined';
+  // Convex's default logger draws a random id, which prerendering rejects. The server render only reads
+  // the initialData the page passes in, so it gets no logger and no live connection.
+  const convex = new ConvexReactClient(url, isServer ? { logger: false } : undefined);
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        // Convex pushes updates, so cached results never go stale; keep subscriptions warm across navigations.
+        staleTime: Infinity,
+        gcTime: 5 * 60_000,
+        // Data loads in the browser, where Convex streams it; the server render never fetches.
+        enabled: !isServer,
+      },
+    },
   });
+  if (!isServer) {
+    const convexQueryClient = new ConvexQueryClient(convex);
+    queryClient.setDefaultOptions({
+      queries: {
+        ...queryClient.getDefaultOptions().queries,
+        queryKeyHashFn: convexQueryClient.hashFn(),
+        queryFn: convexQueryClient.queryFn(),
+      },
+    });
+    convexQueryClient.connect(queryClient);
+  }
+  return { convex, queryClient };
+}
 
-  if (!convex) {
+export function ConvexClientProvider({ children }: { children: ReactNode }) {
+  const [clients] = useState(createClients);
+
+  if (!clients) {
     return (
       <main className="flex min-h-dvh items-center justify-center p-6">
         <div role="alert" className="flex max-w-prose flex-col gap-2 text-sm leading-relaxed">
@@ -32,5 +64,12 @@ export function ConvexClientProvider({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  return <ConvexProvider client={convex}>{children}</ConvexProvider>;
+  return (
+    <ConvexProvider client={clients.convex}>
+      <QueryClientProvider client={clients.queryClient}>
+        {children}
+        <OverlayHost />
+      </QueryClientProvider>
+    </ConvexProvider>
+  );
 }

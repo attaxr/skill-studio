@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import type { GitHubRepository } from '@/lib/github/api';
 import { useGithubActions, useGithubStatus } from '@/lib/hooks/use-library';
 import { errorMessage } from '@/lib/hooks/use-skills';
-import { buttonDanger, buttonPrimary, buttonSecondary, fieldInput } from '@/components/skill-studio/ui-classes';
+import { Button } from '@ui-sdk/react/button';
+import { confirm } from '@ui-sdk/react/alert-dialog';
+import { Input } from '@ui-sdk/react/input';
 import { ImportProgress, ImportReport, summariseResults, type ImportSummary } from '@/components/skill-library/import-report';
 
 const TOKEN_SETTINGS_URL = 'https://github.com/settings/personal-access-tokens/new';
@@ -46,7 +48,7 @@ function ConnectForm({ onConnect }: { onConnect: (token: string) => Promise<void
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token.trim()) return;
     setIsConnecting(true);
@@ -67,7 +69,7 @@ function ConnectForm({ onConnect }: { onConnect: (token: string) => Promise<void
         Personal access token
       </label>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <input
+        <Input
           id="github-token"
           name="github-token"
           type="password"
@@ -76,11 +78,11 @@ function ConnectForm({ onConnect }: { onConnect: (token: string) => Promise<void
           autoComplete="off"
           spellCheck={false}
           placeholder="github_pat_…"
-          className={fieldInput}
+          className="min-w-0 flex-1"
         />
-        <button type="submit" disabled={isConnecting || !token.trim()} className={buttonPrimary}>
+        <Button type="submit" data-variant="solid" disabled={isConnecting || !token.trim()}>
           {isConnecting ? 'Connecting…' : 'Connect'}
-        </button>
+        </Button>
       </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -106,16 +108,12 @@ function RepositoryList({
 
   return (
     <div className="flex flex-col gap-3">
-      <label htmlFor="repository-filter" className="sr-only">
-        Filter repositories
-      </label>
-      <input
-        id="repository-filter"
+      <Input
+        aria-label="Filter repositories"
         type="search"
         value={filter}
         onChange={(event) => setFilter(event.target.value)}
         placeholder="Filter repositories"
-        className={fieldInput}
       />
       {visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">No repositories match this filter.</p>
@@ -131,14 +129,9 @@ function RepositoryList({
                     {repository.private ? 'Private' : 'Public'} · default branch {repository.defaultBranch}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onImport(repository)}
-                  disabled={importingName !== null}
-                  className={buttonSecondary}
-                >
+                <Button data-size="sm" onClick={() => onImport(repository)} disabled={importingName !== null}>
                   {isImporting ? 'Importing…' : 'Import skills'}
-                </button>
+                </Button>
               </li>
             );
           })}
@@ -170,6 +163,12 @@ export function GithubPanel() {
   }
 
   async function handleDisconnect() {
+    const agreed = await confirm({
+      title: 'Disconnect GitHub?',
+      description: 'The saved token is deleted. Skills you already imported stay in the library.',
+      confirmLabel: 'Disconnect',
+    });
+    if (!agreed) return;
     setError(null);
     try {
       await disconnect();
@@ -221,9 +220,9 @@ export function GithubPanel() {
         <p className="text-sm text-foreground">
           Connected as <span className="font-mono">@{status.login}</span>
         </p>
-        <button type="button" onClick={handleDisconnect} className={buttonDanger}>
+        <Button data-variant="ghost" onClick={handleDisconnect}>
           Disconnect
-        </button>
+        </Button>
       </div>
 
       {repositories === null ? (
@@ -231,9 +230,9 @@ export function GithubPanel() {
           <p className="text-sm text-muted-foreground">
             Load the repositories your token can access, then import the SKILL.md files from one of them.
           </p>
-          <button type="button" onClick={loadRepositories} disabled={isLoadingRepositories} className={buttonPrimary}>
+          <Button data-variant="solid" onClick={loadRepositories} disabled={isLoadingRepositories}>
             {isLoadingRepositories ? 'Loading repositories…' : 'Load repositories'}
-          </button>
+          </Button>
         </div>
       ) : (
         <RepositoryList repositories={repositories} importingName={importingName} onImport={importFrom} />

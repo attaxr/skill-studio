@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { parseSkillFile } from './import';
+import { buildExportFiles, PROMPT_FILE_NAME } from './export';
+
+const skills = [
+  { slug: 'incident-summaries', name: 'Incident Summaries', content: '---\nname: Incident Summaries\ndescription: Summarise incidents for on-call.\n---\n# A\n', categoryName: 'Ops Tools' },
+  { slug: 'pdf', name: 'pdf', content: '---\nname: pdf\ndescription: Work with PDF files of any kind.\n---\n# B\n', categoryName: null },
+];
+
+describe('export', () => {
+  it('writes one SKILL.md per skill folder, flat by default', () => {
+    const files = buildExportFiles(skills, { groupByCategory: false, includePrompt: false });
+    expect(files.map((file) => file.path)).toEqual(['incident-summaries/SKILL.md', 'pdf/SKILL.md']);
+  });
+
+  it('groups by category folder and adds the update prompt', () => {
+    const files = buildExportFiles(skills, { groupByCategory: true, includePrompt: true });
+    expect(files.map((file) => file.path)).toEqual([
+      'ops-tools/incident-summaries/SKILL.md',
+      'uncategorized/pdf/SKILL.md',
+      PROMPT_FILE_NAME,
+    ]);
+    const prompt = files.at(-1)!.content;
+    expect(prompt).toContain('`Incident Summaries`');
+    expect(prompt).toContain('Never rename a skill');
+  });
+
+  it('round-trips through import with the same name and category', () => {
+    const [file] = buildExportFiles(skills, { groupByCategory: true, includePrompt: false });
+    const parsed = parseSkillFile(file.path, file.content, 'export');
+    expect(parsed.ok && parsed.skill.name).toBe('Incident Summaries');
+    expect(parsed.ok && parsed.skill.categoryName).toBe('Ops Tools');
+  });
+});

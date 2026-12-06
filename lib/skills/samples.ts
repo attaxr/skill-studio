@@ -47,7 +47,7 @@ In conclusion, release notes help users understand what changed. Overall, a good
 
 const API_CONTRACT_REVIEW = `---
 name: api-contract-review
-description: Reviews changes to REST API contracts for breaking changes and missing documentation. Use when: the user shares an OpenAPI diff, a route handler change, or asks whether an API change is backwards compatible.
+description: Reviews changes to REST API contracts for breaking changes and missing documentation. Use it when the user shares an OpenAPI diff, a route handler change, or asks whether an API change is backwards compatible.
 allowed-tools: Read, Grep, Bash(git diff:*)
 ---
 

@@ -4,10 +4,18 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { EditorState } from '@codemirror/state';
-import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
+import { EditorState, StateEffect, StateField, type Range } from '@codemirror/state';
+import {
+  Decoration,
+  EditorView,
+  drawSelection,
+  highlightActiveLine,
+  keymap,
+  lineNumbers,
+  type DecorationSet,
+} from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import type { TextSelection } from './types';
+import type { EditorHighlight, TextSelection } from './types';
 
 const markdownHighlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6], fontWeight: '600' },
@@ -20,6 +28,33 @@ const markdownHighlight = HighlightStyle.define([
   { tag: [tags.processingInstruction, tags.contentSeparator, tags.list], color: 'var(--muted-foreground)' },
 ]);
 
+const setHighlights = StateEffect.define<readonly EditorHighlight[]>();
+
+const highlightField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decorations, transaction) {
+    let next = decorations.map(transaction.changes);
+    for (const effect of transaction.effects) {
+      if (!effect.is(setHighlights)) continue;
+      const length = transaction.state.doc.length;
+      const ranges: Range<Decoration>[] = [];
+      for (const { from, to, severity, title } of effect.value) {
+        const end = Math.min(to, length);
+        if (from < 0 || from >= end) continue;
+        ranges.push(
+          Decoration.mark({
+            class: severity === 'error' ? 'cm-finding cm-finding-error' : 'cm-finding',
+            attributes: { title },
+          }).range(from, end),
+        );
+      }
+      next = Decoration.set(ranges, true);
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 function selectionOf(state: EditorState): TextSelection | null {
   const range = state.selection.main;
   if (range.empty) return null;
@@ -30,12 +65,21 @@ interface SkillEditorProps {
   initialValue: string;
   label: string;
   isVisible: boolean;
+  highlights: readonly EditorHighlight[];
   onChange: (value: string) => void;
   onSelectionChange: (selection: TextSelection | null) => void;
   viewRef: RefObject<EditorView | null>;
 }
 
-export function SkillEditor({ initialValue, label, isVisible, onChange, onSelectionChange, viewRef }: SkillEditorProps) {
+export function SkillEditor({
+  initialValue,
+  label,
+  isVisible,
+  highlights,
+  onChange,
+  onSelectionChange,
+  viewRef,
+}: SkillEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   const onSelectionChangeRef = useRef(onSelectionChange);
@@ -61,6 +105,7 @@ export function SkillEditor({ initialValue, label, isVisible, onChange, onSelect
           EditorView.lineWrapping,
           markdown(),
           syntaxHighlighting(markdownHighlight),
+          highlightField,
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           EditorView.contentAttributes.of({ 'aria-label': label, autocorrect: 'off', autocapitalize: 'off' }),
           EditorView.updateListener.of((update) => {
@@ -77,6 +122,10 @@ export function SkillEditor({ initialValue, label, isVisible, onChange, onSelect
       viewRef.current = null;
     };
   }, [initialValue, label, viewRef]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: setHighlights.of(highlights) });
+  }, [highlights, viewRef]);
 
   useEffect(() => {
     if (isVisible) viewRef.current?.requestMeasure();

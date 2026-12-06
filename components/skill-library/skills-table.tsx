@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { useCategoryActions } from '@/lib/hooks/use-library';
 import { errorMessage, useSkillMutations } from '@/lib/hooks/use-skills';
 import type { SkillSummary } from '@/lib/skills/model';
-import { buttonDanger, buttonSecondary } from '@/components/skill-studio/ui-classes';
+import { MoreHorizontal, PenLine, Trash2 } from 'lucide-react';
+import { confirm } from '@ui-sdk/react/alert-dialog';
+import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu';
+import { toast } from '@ui-sdk/react/toast';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 
 interface CategoryOption {
   id: string;
@@ -17,8 +21,7 @@ interface SkillsTableProps {
   onError: (message: string) => void;
 }
 
-const SELECT_CLASS =
-  'h-11 w-full rounded-md border border-input bg-background px-3 text-base text-foreground focus-visible:outline-2 focus-visible:outline-ring lg:h-9 lg:w-44 lg:px-2 lg:text-sm';
+const UNCATEGORISED = 'none';
 
 function sourceLabel(importedFrom: string | null): string {
   if (!importedFrom) return 'Created';
@@ -35,20 +38,31 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
 
   async function handleCategoryChange(skill: SkillSummary, categoryId: string) {
     try {
-      await assignSkill(skill.id, categoryId || null);
+      await assignSkill(skill.id, categoryId === UNCATEGORISED ? null : categoryId);
     } catch (caught) {
       onError(errorMessage(caught));
     }
   }
 
   async function handleDelete(skill: SkillSummary) {
-    if (!window.confirm(`Delete “${skill.name}”? This cannot be undone.`)) return;
+    const agreed = await confirm({
+      title: `Delete “${skill.name}”?`,
+      description: 'The skill and its version history are removed. This cannot be undone.',
+      confirmLabel: 'Delete skill',
+    });
+    if (!agreed) return;
     try {
       await removeSkill(skill.id);
+      toast(`Deleted “${skill.name}”`);
     } catch (caught) {
       onError(errorMessage(caught));
     }
   }
+
+  const categoryChoices = [
+    { value: UNCATEGORISED, label: 'Uncategorized' },
+    ...categories.map((category) => ({ value: category.id, label: category.name })),
+  ];
 
   return (
     <div className="overflow-hidden rounded-lg border border-border">
@@ -68,7 +82,7 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
             <th scope="col" className="px-4 py-3 font-medium">
               Updated
             </th>
-            <th scope="col" className="px-4 py-3">
+            <th scope="col" className="w-12 px-2 py-3">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -77,30 +91,24 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
           {skills.map((skill) => (
             <tr key={skill.id} className="flex flex-col gap-3 px-4 py-4 lg:table-row lg:p-0 lg:align-top">
               <th scope="row" className="block font-normal lg:table-cell lg:px-4 lg:py-3">
-                <span className="block font-medium text-foreground">{skill.name}</span>
-                <span className="block break-all font-mono text-xs text-muted-foreground">{skill.slug}</span>
-                <span className="mt-1 inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                  {sourceLabel(skill.importedFrom)}
+                <Link
+                  href={`/skills/${skill.id}`}
+                  className="block font-medium text-foreground no-underline underline-offset-4 hover:text-primary hover:underline"
+                >
+                  {skill.name}
+                </Link>
+                <span className="block font-mono text-xs break-words text-muted-foreground">
+                  {skill.slug} · {sourceLabel(skill.importedFrom)}
                 </span>
               </th>
               <td className="block lg:table-cell lg:px-4 lg:py-3">
-                <label htmlFor={`category-${skill.id}`} className="mb-1.5 block text-sm font-medium text-foreground lg:sr-only">
-                  Category
-                  <span className="sr-only"> for {skill.name}</span>
-                </label>
-                <select
-                  id={`category-${skill.id}`}
-                  value={skill.categoryId ?? ''}
-                  onChange={(event) => void handleCategoryChange(skill, event.target.value)}
-                  className={SELECT_CLASS}
-                >
-                  <option value="">Uncategorised</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </select>
+                <ChoiceSelect
+                  aria-label={`Category for ${skill.name}`}
+                  items={categoryChoices}
+                  value={skill.categoryId ?? UNCATEGORISED}
+                  onValueChange={(next) => void handleCategoryChange(skill, next)}
+                  className="lg:w-44"
+                />
               </td>
               <td className="block leading-relaxed text-muted-foreground lg:table-cell lg:max-w-sm lg:px-4 lg:py-3">
                 <p className="line-clamp-2">{skill.description}</p>
@@ -109,17 +117,27 @@ export function SkillsTable({ skills, categories, onError }: SkillsTableProps) {
                 <span className="lg:hidden">Updated </span>
                 {formatUpdated(skill.updatedAt)}
               </td>
-              <td className="block lg:table-cell lg:px-4 lg:py-3">
-                <div className="grid grid-cols-2 gap-2 lg:flex lg:justify-end">
-                  <Link href={`/skills/${skill.id}`} className={buttonSecondary}>
-                    Edit
-                    <span className="sr-only"> {skill.name}</span>
-                  </Link>
-                  <button type="button" onClick={() => void handleDelete(skill)} className={buttonDanger}>
-                    Delete
-                    <span className="sr-only"> {skill.name}</span>
-                  </button>
-                </div>
+              <td className="block lg:table-cell lg:px-2 lg:py-2.5 lg:text-right">
+                <Menu>
+                  <MenuTrigger data-variant="ghost" aria-label={`Actions for ${skill.name}`} className="size-8 px-0">
+                    <MoreHorizontal aria-hidden="true" className="size-4" />
+                  </MenuTrigger>
+                  <MenuContent align="end">
+                    <MenuItem render={<Link href={`/skills/${skill.id}`} />}>
+                      <MenuItemIcon>
+                        <PenLine aria-hidden="true" className="size-4" />
+                      </MenuItemIcon>
+                      Edit
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem destructive onSelect={() => void handleDelete(skill)}>
+                      <MenuItemIcon>
+                        <Trash2 aria-hidden="true" className="size-4" />
+                      </MenuItemIcon>
+                      Delete
+                    </MenuItem>
+                  </MenuContent>
+                </Menu>
               </td>
             </tr>
           ))}

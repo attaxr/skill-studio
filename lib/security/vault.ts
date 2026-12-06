@@ -15,7 +15,7 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function fromBase64(encoded: string): Uint8Array {
+function fromBase64(encoded: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
 }
 
@@ -46,6 +46,6 @@ export async function openSecret({ ciphertext, iv }: SealedSecret): Promise<stri
     );
     return new TextDecoder().decode(decrypted);
   } catch {
-    throw new ConvexError('Saved GitHub credentials could not be decrypted. Connect GitHub again.');
+    throw new ConvexError('Saved credentials could not be decrypted. Save the key or token again.');
   }
 }

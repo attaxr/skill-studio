@@ -16,7 +16,6 @@ export interface ProviderPreset {
   protocol: ProviderProtocol;
   baseUrl: string;
   group: 'major' | 'custom';
-  modelRequired: boolean;
 }
 
 export const LABEL_MAX_LENGTH = 60;
@@ -29,50 +28,53 @@ export const PROVIDER_PRESETS: Record<ProviderKind, ProviderPreset> = {
     protocol: 'openai',
     baseUrl: 'https://api.openai.com/v1',
     group: 'major',
-    modelRequired: false,
   },
   anthropic: {
     label: 'Anthropic',
     protocol: 'anthropic',
     baseUrl: 'https://api.anthropic.com/v1',
     group: 'major',
-    modelRequired: false,
   },
   zai: {
     label: 'Z.AI (GLM)',
     protocol: 'openai',
     baseUrl: 'https://api.z.ai/api/paas/v4',
     group: 'major',
-    modelRequired: false,
   },
   gemini: {
     label: 'Google Gemini',
     protocol: 'openai',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     group: 'major',
-    modelRequired: false,
   },
   mistral: {
     label: 'Mistral',
     protocol: 'openai',
     baseUrl: 'https://api.mistral.ai/v1',
     group: 'major',
-    modelRequired: false,
   },
   'custom-openai': {
     label: 'OpenAI-compatible router',
     protocol: 'openai',
     baseUrl: '',
     group: 'custom',
-    modelRequired: true,
   },
   'custom-anthropic': {
     label: 'Anthropic-compatible router',
     protocol: 'anthropic',
     baseUrl: '',
     group: 'custom',
-    modelRequired: true,
   },
+};
+
+export const MODEL_PLACEHOLDERS: Record<ProviderKind, string> = {
+  openai: 'gpt-5.1',
+  anthropic: 'claude-sonnet-5-5',
+  zai: 'glm-4.6',
+  gemini: 'gemini-2.5-pro',
+  mistral: 'mistral-large-latest',
+  'custom-openai': 'model-id',
+  'custom-anthropic': 'model-id',
 };
 
 export function isProviderKind(value: string): value is ProviderKind {

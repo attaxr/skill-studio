@@ -191,3 +191,21 @@ export const seedStarters = mutation({
     return { added: SAMPLE_SKILLS.length };
   },
 });
+
+export const exportAll = query({
+  args: { ids: v.optional(v.array(v.id('skills'))) },
+  handler: async (ctx, { ids }) => {
+    const skills = ids
+      ? (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((skill) => skill !== null)
+      : await ctx.db.query('skills').collect();
+    const categoryNames = new Map(
+      (await ctx.db.query('categories').collect()).map((category) => [category._id, category.name]),
+    );
+    return skills.map((skill) => ({
+      slug: skill.slug,
+      name: skill.name,
+      content: skill.content,
+      categoryName: skill.categoryId ? (categoryNames.get(skill.categoryId) ?? null) : null,
+    }));
+  },
+});
