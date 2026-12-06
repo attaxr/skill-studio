@@ -119,6 +119,11 @@ describe('rule fixes that used to be wrong', () => {
     expect(rules('Scan the the host.')).toContain('repeated-word');
   });
 
+  it('removes a word repeated three times in one fix', () => {
+    const { content } = autoFixSkill(skill('Scans hosts. Use when: a scan finishes.', 'Scan the the the host.'), 'incident-notes', new Set());
+    expect(content).toContain('Scan the host.');
+  });
+
   it('does not join a filler word to the next line', () => {
     expect(rules('Check what they actually\n  receive.')).not.toContain('filler');
   });

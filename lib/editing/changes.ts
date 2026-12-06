@@ -37,6 +37,44 @@ export function applyTextChanges(view: EditorView, changes: TextChange[], userEv
   return { status: 'applied', count: accepted.length };
 }
 
+const WORD = /[\p{L}\p{N}_]/u;
+const isWordAt = (text: string, index: number) => index >= 0 && index < text.length && WORD.test(text[index]);
+
+/**
+ * An AI rewrite often repeats words that sit just outside the passage it replaces, which would leave them
+ * in the text twice. Drops that overlap when it is made of whole words.
+ */
+export function trimOverlap(text: string, from: number, to: number, insert: string): string {
+  let start = 0;
+  for (let length = Math.min(insert.length, from); length > 0; length--) {
+    const overlap = text.slice(from - length, from);
+    if (
+      WORD.test(overlap) &&
+      insert.startsWith(overlap) &&
+      !(isWordAt(text, from - length - 1) && isWordAt(text, from - length)) &&
+      !(isWordAt(insert, length - 1) && isWordAt(insert, length))
+    ) {
+      start = length;
+      break;
+    }
+  }
+  let end = insert.length;
+  for (let length = Math.min(insert.length - start, text.length - to); length > 0; length--) {
+    const overlap = text.slice(to, to + length);
+    if (
+      WORD.test(overlap) &&
+      insert.endsWith(overlap) &&
+      !(isWordAt(text, to + length - 1) && isWordAt(text, to + length)) &&
+      !(isWordAt(insert, insert.length - length - 1) && isWordAt(insert, insert.length - length))
+    ) {
+      end = insert.length - length;
+      break;
+    }
+  }
+  const trimmed = insert.slice(start, end);
+  return trimmed.trim() === '' ? insert : trimmed;
+}
+
 /** The same rules as applyTextChanges, on a plain string: stale and overlapping changes are skipped. */
 export function applyChangesToText(
   text: string,

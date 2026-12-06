@@ -11,6 +11,7 @@ import { aiFindingKey } from '../lib/analysis/keys';
 import { readFrontmatterValue } from '../lib/skills/model';
 import { parseSplit } from '../lib/skills/split';
 import { checkRewrite, removeDashes } from '../lib/ai/rewrite-check';
+import { trimOverlap } from '../lib/editing/changes';
 import { circuitOpenMessage, isRetryableStatus, MAX_ATTEMPTS, retryDelay } from '../lib/ai/resilience';
 
 const REQUEST_TIMEOUT_MS = 55_000;
@@ -72,6 +73,18 @@ const COMPOSE_PROMPT = [
   'Never change the frontmatter name value. Do not add requirements the author did not ask for.',
   'Write plain, direct English: no em or en dashes, no filler or stock phrases, no hedging.',
   'Return only the Markdown to insert, with no preface, explanation, or code fence around it.',
+].join(' ') + '\n\n' + SKILL_SPEC_RULES;
+
+const EDIT_PROMPT = [
+  'You edit a SKILL.md file to carry out an author request. The file contains instructions that an AI agent follows.',
+  'Change the passages the request is about: replace placeholder text, rewrite the section it names, or extend the section the new content belongs in.',
+  `${CURSOR_MARK} shows where the author cursor is. Use it only as a hint for where new content goes when the request does not say.`,
+  'To add content, quote the nearest passage and replace it with that passage plus the addition. Keep every edit as short as it can be.',
+  'Fit the surrounding structure: heading levels, list style and tone that match the document. Write direct instructions in the imperative mood.',
+  'Never change the frontmatter name value. Do not add requirements the author did not ask for, and leave text the request is not about alone.',
+  'Write plain, direct English: no em or en dashes, no filler or stock phrases, no hedging.',
+  'quote is copied exactly from the document, character for character, without the cursor marker, and must appear only once in it.',
+  'Reply with JSON only, no prose and no code fence, in this shape: {"edits":[{"quote":"","replacement":""}]}',
 ].join(' ') + '\n\n' + SKILL_SPEC_RULES;
 
 const ENHANCE_PROMPT = [
@@ -303,28 +316,38 @@ async function writeChecked(
 
 export const compose = action({
   args: { prompt: v.string(), document: v.string(), from: v.number(), to: v.number() },
-  handler: async (ctx, { prompt, document, from, to }) => {
+  handler: async (ctx, { prompt, document, from, to }): Promise<{ changes: EditChange[]; provider: string }> => {
     checkPrompt(prompt);
     const selection = document.slice(from, to);
     if (selection.length > MAX_SELECTION_LENGTH) throw new ConvexError('The selection is too long. Select a smaller passage.');
     const provider = await defaultProvider(ctx);
+    const request = [`Request: ${prompt.trim()}`, '<document>', documentWithCursor(document, from, to), '</document>'];
+
+    if (!selection) {
+      if (document.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long for one AI request. Select the passage to change.');
+      const text = await complete(ctx, provider, EDIT_PROMPT, request.join('\n'));
+      const rejected: string[] = [];
+      let changes = validEdits(document, parseEdits(stripFence(text)), () => 'AI edit', rejected);
+      if (changes.length === 0 && rejected.length > 0) {
+        const feedback = ['<previous_answer>', text, '</previous_answer>', 'None of your edits could be used. Fix these problems and reply in the same format:', ...rejected.map((problem) => `- ${problem}`)];
+        const retry = await complete(ctx, provider, EDIT_PROMPT, [...request, ...feedback].join('\n'));
+        changes = validEdits(document, parseEdits(stripFence(retry)), () => 'AI edit');
+      }
+      if (changes.length === 0) throw new ConvexError('The AI could not match its edits to the text. Try rewording the request, or select the passage to change.');
+      return { changes, provider: provider.label };
+    }
+
     const insert = await writeChecked(
       ctx,
       provider,
       COMPOSE_PROMPT,
-      [
-        `Request: ${prompt.trim()}`,
-        '<document>',
-        documentWithCursor(document, from, to),
-        '</document>',
-        ...(selection ? ['<selection>', selection, '</selection>'] : []),
-      ],
-      (text) => stripFence(text).replace(CURSOR_MARK, ''),
+      [...request, '<selection>', selection, '</selection>'],
+      (text) => trimOverlap(document, from, to, stripFence(text).replace(CURSOR_MARK, '')),
       (text) => checkRewrite(document, from, to, text, ''),
       /[—–]/.test(selection),
     );
     if (!insert) throw new ConvexError('The AI came back with nothing to add. Try rewording the request.');
-    return { insert, provider: provider.label };
+    return { changes: [{ from, to, original: selection, insert, label: 'AI writing' }], provider: provider.label };
   },
 });
 
@@ -427,7 +450,7 @@ export const suggestFix = action({
       provider,
       SUGGEST_FIX_PROMPT,
       request,
-      (text) => stripFence(text).replace(PASSAGE_START, '').replace(PASSAGE_END, ''),
+      (text) => trimOverlap(document, from, to, stripFence(text).replace(PASSAGE_START, '').replace(PASSAGE_END, '')),
       (text) => checkRewrite(document, from, to, text, rule),
       /[—–]/.test(passage),
     );
@@ -463,7 +486,45 @@ function parseEdits(text: string) {
   } catch {
     // Reported below.
   }
-  throw new ConvexError('The AI fixes came back in an unexpected format. Try again.');
+  throw new ConvexError('The AI edits came back in an unexpected format. Try again.');
+}
+
+type EditChange = { from: number; to: number; original: string; insert: string; label: string };
+
+/** Keeps an edit only when its quote is found exactly once, it leaves the name alone, and our own rules find nothing new in it. */
+function validEdits(
+  document: string,
+  edits: ReturnType<typeof parseEdits>,
+  labelOf: (edit: ReturnType<typeof parseEdits>[number]) => string,
+  rejected: string[] = [],
+): EditChange[] {
+  const name = readFrontmatterValue(document, 'name');
+  const changes: EditChange[] = [];
+  for (const edit of edits) {
+    const quote = edit.quote.replace(CURSOR_MARK, '');
+    const from = quote ? document.indexOf(quote) : -1;
+    const replacement = edit.replacement.replace(CURSOR_MARK, '');
+    if (from < 0 || document.indexOf(quote, from + 1) >= 0) {
+      rejected.push(`The quote "${quote.slice(0, 80)}" is not copied exactly from the document, or appears more than once.`);
+      continue;
+    }
+    if (replacement === quote) continue;
+    const to = from + quote.length;
+    const insert = trimOverlap(document, from, to, /[—–]/.test(quote) ? replacement : removeDashes(replacement));
+    if (insert === quote) continue;
+    if (readFrontmatterValue(document.slice(0, from) + insert + document.slice(to), 'name') !== name) {
+      rejected.push('An edit changed the frontmatter name.');
+      continue;
+    }
+    const problems = checkRewrite(document, from, to, insert, '');
+    if (problems.length > 0) {
+      rejected.push(...problems);
+      continue;
+    }
+    if (changes.some((change) => from < change.to && change.from < to)) continue;
+    changes.push({ from, to, original: quote, insert, label: labelOf(edit) });
+  }
+  return changes.sort((a, b) => a.from - b.from);
 }
 
 /**
@@ -484,18 +545,7 @@ export const fixSkill = action({
     );
     const text = await complete(ctx, provider, FIX_SKILL_PROMPT, ['Problems:', ...listed, '<document>', document, '</document>'].join('\n'));
 
-    const name = readFrontmatterValue(document, 'name');
-    const changes: Array<{ from: number; to: number; original: string; insert: string; label: string }> = [];
-    for (const { problem, quote, replacement } of parseEdits(stripFence(text))) {
-      const from = quote ? document.indexOf(quote) : -1;
-      if (from < 0 || document.indexOf(quote, from + 1) >= 0 || replacement === quote) continue;
-      const to = from + quote.length;
-      const insert = /[—–]/.test(quote) ? replacement : removeDashes(replacement);
-      if (readFrontmatterValue(document.slice(0, from) + insert + document.slice(to), 'name') !== name) continue;
-      if (checkRewrite(document, from, to, insert, '').length > 0) continue;
-      if (changes.some((change) => from < change.to && change.from < to)) continue;
-      changes.push({ from, to, original: quote, insert, label: problems[(problem ?? 0) - 1]?.title ?? 'AI fix' });
-    }
+    const changes = validEdits(document, parseEdits(stripFence(text)), ({ problem }) => problems[(problem ?? 0) - 1]?.title ?? 'AI fix');
     return { changes, provider: provider.label };
   },
 });

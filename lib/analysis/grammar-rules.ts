@@ -92,7 +92,7 @@ const TERMS: ReadonlyArray<readonly [string, string]> = [
 const SPELLING_PATTERN = new RegExp(`\\b(${Object.keys(SPELLING).join('|')})\\b`, 'gi');
 const CONTRACTION_PATTERN = new RegExp(`\\b(${Object.keys(CONTRACTIONS).join('|')})\\b`, 'gi');
 const COULD_OF_PATTERN = /\b(could|would|should|must|might) of\b/gi;
-const REPEATED_WORD_PATTERN = /\b([A-Za-z]+)([ \t]+)\1\b/gi;
+const REPEATED_WORD_PATTERN = /\b([A-Za-z]+)(?:[ \t]+\1\b)+/gi;
 const ARTICLE_PATTERN = /\b([Aa]) ([A-Za-z]+)\b/g;
 const ARTICLE_EXCEPTION = /^(?:uni|use|usu|one|once|eu|ut|ui|url|uri)/i;
 const DOUBLE_SPACE_PATTERN = /(\S) {2,}(?=\S)/g;

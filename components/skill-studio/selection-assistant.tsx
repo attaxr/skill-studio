@@ -19,9 +19,8 @@ interface Proposal {
   replacement: string;
 }
 
-const FLOATING_PANEL =
-  // Sits above the prompt bar.
-  'fixed inset-x-0 bottom-20 z-40 border-y border-border bg-background shadow-lg md:inset-x-auto md:bottom-24 md:left-1/2 md:w-[min(42rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-lg md:border';
+// Rendered by the prompt bar, directly above it, so the two never overlap.
+const FLOATING_PANEL = 'pointer-events-auto w-full rounded-lg border border-border bg-background shadow-lg';
 
 interface SelectionAssistantProps {
   selection: TextSelection | null;
