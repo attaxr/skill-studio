@@ -25,6 +25,14 @@ describe('export', () => {
     expect(prompt).toContain('Never rename a skill');
   });
 
+  it('tells agents where to fetch the new versions when Skill Studio has a URL', () => {
+    const files = buildExportFiles(skills, { groupByCategory: false, includePrompt: true, studioUrl: 'http://localhost:3000' });
+    const prompt = files.at(-1)!.content;
+    expect(prompt).toContain('changed in Skill Studio');
+    expect(prompt).toContain('GET http://localhost:3000/api/skills`');
+    expect(prompt).toContain('| `pdf` | `pdf/SKILL.md` | http://localhost:3000/api/skills/pdf |');
+  });
+
   it('round-trips through import with the same name and category', () => {
     const [file] = buildExportFiles(skills, { groupByCategory: true, includePrompt: false });
     const parsed = parseSkillFile(file.path, file.content, 'export');

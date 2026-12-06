@@ -200,19 +200,19 @@ export const fixInputs = query({
       ? (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((skill) => skill !== null)
       : await ctx.db.query('skills').collect();
     return Promise.all(
-      skills.map(async (skill) => ({
-        id: skill._id,
-        slug: skill.slug,
-        content: skill.content,
-        dismissed: (
-          await ctx.db
-            .query('recommendations')
-            .withIndex('by_skill', (q) => q.eq('skillId', skill._id))
-            .collect()
-        )
-          .filter((row) => row.status === 'dismissed')
-          .map((row) => row.key),
-      })),
+      skills.map(async (skill) => {
+        const rows = await ctx.db
+          .query('recommendations')
+          .withIndex('by_skill', (q) => q.eq('skillId', skill._id))
+          .collect();
+        return {
+          id: skill._id,
+          slug: skill.slug,
+          content: skill.content,
+          dismissed: rows.filter((row) => row.status === 'dismissed').map((row) => row.key),
+          aiFindings: rows.filter((row) => row.source === 'ai' && row.status === 'open').map((row) => row.finding),
+        };
+      }),
     );
   },
 });
@@ -231,6 +231,18 @@ export const exportAll = query({
       name: skill.name,
       content: skill.content,
       categoryName: skill.categoryId ? (categoryNames.get(skill.categoryId) ?? null) : null,
+      updatedAt: new Date(skill.updatedAt).toISOString(),
     }));
+  },
+});
+
+export const getBySlug = query({
+  args: { slug: v.string() },
+  handler: async (ctx, { slug }) => {
+    const skill = await ctx.db
+      .query('skills')
+      .withIndex('by_slug', (q) => q.eq('slug', slug))
+      .first();
+    return skill ? { slug: skill.slug, name: skill.name, content: skill.content } : null;
   },
 });
