@@ -41,6 +41,12 @@ function locateQuote(text: string, quote: string): { from: number; to: number } 
   return from < 0 ? null : { from, to: from + needle.length };
 }
 
+/** The suggested rewrite is in the text and the quoted original is gone, so the finding is resolved. */
+function isApplied(text: string, finding: AiFinding): boolean {
+  const replacement = finding.replacement.trim();
+  return replacement !== '' && locateQuote(text, finding.quote) === null && text.includes(replacement);
+}
+
 function aiToFinding(text: string, finding: AiFinding): Finding {
   const range = locateQuote(text, finding.quote);
   const original = range ? text.slice(range.from, range.to) : '';
@@ -79,7 +85,7 @@ export function analyzeSkill(text: string, folderName: string, aiFindings: reado
     ...analyzeWriting(model),
     ...analyzeStructure(model),
     ...overlap.findings,
-    ...aiFindings.map((finding) => aiToFinding(text, finding)),
+    ...aiFindings.filter((finding) => !isApplied(text, finding)).map((finding) => aiToFinding(text, finding)),
   ];
 
   const findings: Finding[] = collected

@@ -84,16 +84,19 @@ export function AnalysisPanel({
         <TabsList aria-label="Analysis" className="sticky top-0 z-10 flex gap-1 bg-background px-3 md:px-4">
           <TabsTab value="issues">
             Issues
-            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{findings.length}</span>
+            <TabBadge>{findings.length}</TabBadge>
           </TabsTab>
-          <TabsTab value="outline">Outline</TabsTab>
+          <TabsTab value="outline">
+            Outline
+            <TabBadge>{report.outline.length}</TabBadge>
+          </TabsTab>
           <TabsTab value="files">
             Files
-            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{bundled.files?.length ?? 0}</span>
+            <TabBadge>{bundled.files?.length ?? 0}</TabBadge>
           </TabsTab>
           <TabsTab value="score">
             Score
-            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{report.overall}</span>
+            <TabBadge>{report.overall}</TabBadge>
           </TabsTab>
           <TabsIndicator />
         </TabsList>
@@ -144,6 +147,17 @@ export function AnalysisPanel({
         </TabsPanel>
       </Tabs>
     </aside>
+  );
+}
+
+function TabBadge({ children }: { children: number }) {
+  return (
+    <span
+      data-slot="badge"
+      className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-foreground in-data-[selected]:bg-primary in-data-[selected]:text-primary-foreground"
+    >
+      {children}
+    </span>
   );
 }
 
