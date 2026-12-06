@@ -4,6 +4,7 @@ import { CircleAlert, Lightbulb, Sparkles, TriangleAlert, type LucideIcon } from
 import { Button } from '@ui-sdk/react/button';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import { findingKey, type Finding, type Severity, type TextFix } from '@/lib/analysis';
+import { canAskAi, SPLIT_RULES } from '@/lib/skills/fix-all';
 import { cn } from '@/lib/utils';
 
 export const SEVERITY: Record<Severity, { label: string; icon: LucideIcon; tone: string }> = {
@@ -12,11 +13,7 @@ export const SEVERITY: Record<Severity, { label: string; icon: LucideIcon; tone:
   suggestion: { label: 'Suggestion', icon: Lightbulb, tone: 'text-muted-foreground' },
 };
 
-const SPLIT_RULES = new Set(['skill-length', 'long-document']);
-
-// The name stays as the author wrote it, so its findings never get a rewrite.
-export const canSuggest = (finding: Finding) =>
-  !finding.fix && finding.from !== undefined && !SPLIT_RULES.has(finding.rule) && !finding.rule.startsWith('fm-name');
+export const canSuggest = (finding: Finding) => !finding.fix && finding.from !== undefined && canAskAi(finding);
 
 function sourceLine(finding: Finding): string | null {
   if (finding.source !== 'ai') return null;

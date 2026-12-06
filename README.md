@@ -12,20 +12,67 @@
 
 Skill Studio is an editor for agent skills. It checks each skill with fast, rule-based language analysis and an optional AI review that runs through your own provider. When the skills are ready, you export them to a folder, ready to copy into a project.
 
+![The Skill Studio editor with problems underlined in the text and the Issues list beside it](docs/screenshots/editor.png)
+
 ## Features
 
-- **Markdown editor** with autosave, undo, a live preview, and problems underlined in the text.
-- **Rule-based checks** that run on every keystroke and need no AI:
-  - Frontmatter and YAML validity.
-  - Structure and outline.
-  - Reading level, measured with the Flesch–Kincaid formula.
-  - Steps not written as commands.
-  - Wordy phrases (nominalizations), such as "perform an analysis of".
-  - Unclear references, subject–verb agreement, and mixed MUST/must.
-- **AI review and selection edits** through the provider you choose in Settings: OpenAI, Anthropic, Gemini, Mistral, Z.ai, or any OpenAI-compatible endpoint. Keys are encrypted on the server.
-- **One-click fixes** for most findings. Skill names are never changed.
-- **Library** with search, categories, and import from a folder, a ZIP or GitHub.
+### Write
+
+- **Markdown editor** with autosave, undo and redo, and a live preview.
+- **Problems underlined in the text.** Hover one to see what's wrong and fix it on the spot.
+- **Resizable layout.** The editor and the analysis sidebar sit side by side, or one above the other on smaller screens. Drag the divider to resize them, and each panel scrolls on its own.
+- **Outline tools** to add, move and delete sections.
+- **Bundled files.** Keep `references/`, `scripts/` and `assets/` files with a skill.
+
+![Hovering an underlined problem shows the issue, its advice, and the Suggest a fix and Rewrite with a prompt buttons](docs/screenshots/hover-card.png)
+
+### Check
+
+Rule-based checks run as you type and need no AI:
+
+| Area | What it looks for |
+| --- | --- |
+| Frontmatter | Valid YAML, a correct `name` and a `description` that says when to use the skill. |
+| Structure | A top-level heading, skipped heading levels, empty or duplicate sections, and documents too long to load well. |
+| Writing clarity | Filler words, wordy phrases like "perform an analysis of", vague wording, unclear references like "it", and the reading level (Flesch–Kincaid). |
+| Instruction quality | Hedged or conflicting instructions, steps not written as commands, and missing triggers, workflow or examples. |
+| Redundancy | Repeated sentences and sections that cover the same ground. |
+| Grammar and mechanics | Spelling, grammar, subject–verb agreement, spacing and punctuation, and consistent terminology. |
+| Natural writing | Stock phrases, repetitive openers, passive voice, repeated words, mixed MUST/must and heavy use of em dashes. |
+
+The **Score** tab rates each area out of 100. The **Issues** list can be filtered by **Rules** and **Style**, and every tab shows a count.
+
+![The Score tab with an overall score and a score for each area](docs/screenshots/score.png)
+
+### Fix
+
+- **One-click fixes** for most findings, or **Fix all** at once. Undo reverts any of them.
+- **Replace dashes** swaps em dashes for commas in one step, leaving code untouched.
+- **Suggest a fix** asks the AI to rewrite the whole sentence around a finding, using the full skill as context.
+- **Rewrite with a prompt.** From a hovered problem, describe the change you want and the AI rewrites that sentence.
+- **Split into reference files** moves detail out of a long `SKILL.md` into linked files.
+- **Dismiss** findings you disagree with, and restore them later.
+- Skill names are never changed.
+
+### Use AI (optional)
+
+- **AI review** checks the whole skill for unclear steps, conflicting rules and filler.
+- **Prompt bar.** Describe what to add or change, and the AI writes it into the skill. **Enhance** turns a short request into a clearer prompt first.
+- **Selection actions.** Select text to **Improve**, **Clarify**, **Shorten**, **Expand** or **Rewrite** it.
+- **Checked output.** Prompt bar and **Suggest a fix** rewrites run through the app's own rules, and any problems go back to the model before you see the result.
+- **You stay in control.** You see every AI change before it's applied.
+
+![Selected text with the Improve, Clarify, Shorten, Expand and Rewrite actions, and the prompt bar ready to rewrite it](docs/screenshots/selection-actions.png)
+- **Your own provider.** OpenAI, Anthropic, Gemini, Mistral, Z.ai, or any OpenAI- or Anthropic-compatible endpoint. API keys are encrypted on the server.
+
+### Manage and share
+
+- **Library** with search, categories, a health score for each skill, and **Fix all** across skills.
+- **Import** from a folder, a ZIP or a GitHub repository.
 - **Export** to a folder or a ZIP, optionally grouped by category. The export can include `UPDATE_SKILLS.md`, a prompt that tells a coding agent how to update the skills already installed in a project.
+- **Read-only API for agents.** `/api/skills` lists the skills, `/api/skills/<name>` returns one, and `/api/skill-guide` serves the authoring guide agents follow when they edit skills.
+
+![The skills library with search, categories, import, export and Fix all](docs/screenshots/library.png)
 
 ## Setup
 
@@ -61,7 +108,7 @@ You need [Node.js](https://nodejs.org) 22 or later and [pnpm](https://pnpm.io).
 ## Usage
 
 1. **Add skills.** Choose **New skill**, **Import** a folder or ZIP of `SKILL.md` files, or connect GitHub in **Settings**. To try the app first, use **Add starter skills**.
-2. **Edit and review.** Open a skill. Findings appear in the **Issues** tab: choose **Show in text** to jump to one, or apply its fix. The **Score** tab shows the reading level and a score for each area.
+2. **Edit and review.** Open a skill. Findings are underlined in the text and listed in the **Issues** tab. Hover an underline, or choose **Show in text** in the list, then apply its fix. The **Score** tab shows the reading level and a score for each area.
 3. **Use AI (optional).** In **Settings**, add a provider with its model ID and API key, and select **Used for AI**. Then choose **Review** in the editor, or select text to have it shortened, clarified or rewritten. You see each AI change before it is applied.
 4. **Export.** In the library, choose **Export**, then **Save to folder…** or **Download ZIP**. To update skills already installed in a project, give `UPDATE_SKILLS.md` to your coding agent.
 
