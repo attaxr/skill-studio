@@ -13,6 +13,7 @@ import { api } from '@/convex/_generated/api';
 import { reviewSkill } from '@/app/actions';
 import { analyzeSkill, findingKey, type AiFinding, type Finding, type TextFix } from '@/lib/analysis';
 import { applyTextChanges, type TextChange } from '@/lib/editing/changes';
+import { passageAround } from '@/lib/editing/passage';
 import { planAddSection, planDeleteSection, planMoveSection } from '@/lib/editing/sections';
 import { errorMessage, useRecommendations, useSkillDocument, useSkillFiles, useSkillMutations } from '@/lib/hooks/use-skills';
 import type { SplitProposal } from '@/lib/skills/split';
@@ -77,6 +78,9 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   const splitSkill = useAction(api.ai.splitSkill);
   const [isSplitting, setIsSplitting] = useState(false);
   const [splitProposal, setSplitProposal] = useState<(SplitProposal & { provider: string }) | null>(null);
+  const suggestFix = useAction(api.ai.suggestFix);
+  const [suggestions, setSuggestions] = useState<ReadonlyMap<string, TextFix>>(new Map());
+  const [suggesting, setSuggesting] = useState<ReadonlySet<string>>(new Set());
 
   const [initialValue, setInitialValue] = useState(skill.content);
   const [draft, setDraft] = useState(skill.content);
@@ -106,8 +110,15 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   // The folder name is the slug, never the database id, so the name rules compare like with like.
   const report = useMemo(() => analyzeSkill(draft, skill.slug, aiFindings), [draft, skill.slug, aiFindings]);
   const findings = useMemo(
-    () => report.findings.filter((finding) => !dismissedKeys.has(findingKey(finding))),
-    [report, dismissedKeys],
+    () =>
+      report.findings
+        .filter((finding) => !dismissedKeys.has(findingKey(finding)))
+        .map((finding) => {
+          const fix = finding.fix ? undefined : suggestions.get(findingKey(finding));
+          // A suggestion only applies while the passage it rewrites is unchanged.
+          return fix && draft.slice(fix.from, fix.to) === fix.original ? { ...finding, fix } : finding;
+        }),
+    [report, dismissedKeys, suggestions, draft],
   );
   const issues = useMemo(() => findings.filter(isLocated), [findings]);
   const highlights = useMemo<EditorHighlight[]>(
@@ -277,6 +288,33 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     toast(count === 0 ? `${provider} found nothing to change.` : `${provider} found ${count} ${count === 1 ? 'issue' : 'issues'}.`);
   }
 
+  async function runSuggest(finding: Finding) {
+    if (finding.from === undefined) return;
+    const key = findingKey(finding);
+    const { from, to } = passageAround(draft, finding.from, finding.to ?? finding.from);
+    setSuggesting((current) => new Set(current).add(key));
+    try {
+      const { insert } = await suggestFix({
+        document: draft,
+        from,
+        to,
+        title: finding.title,
+        explanation: finding.explanation,
+        suggestion: finding.suggestion,
+      });
+      const fix: TextFix = { from, to, original: draft.slice(from, to), insert, label: 'Apply suggestion' };
+      setSuggestions((current) => new Map(current).set(key, fix));
+    } catch (caught) {
+      toast.error(errorMessage(caught));
+    } finally {
+      setSuggesting((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    }
+  }
+
   async function runSplit() {
     setIsSplitting(true);
     try {
@@ -425,6 +463,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
           onDismiss={dismiss}
           onRestore={restoreAll}
           split={{ running: isSplitting, onRun: () => void runSplit() }}
+          suggest={{ pending: suggesting, onRun: (finding) => void runSuggest(finding) }}
           files={bundled}
         />
         <SplitDialog

@@ -193,7 +193,7 @@ function vagueReferenceFindings(model: DocumentModel): Finding[] {
         severity: 'suggestion',
         title: `Unclear “${match[1]}”`,
         explanation: `A sentence that opens with a bare “${match[1]}” makes the reader guess what it refers to.`,
-        suggestion: `Name the thing, for example “${match[1]} step” or “${match[1]} rule”.`,
+        suggestion: `Replace “${match[1]}” with the noun it refers to, like “${match[1].toLowerCase() === 'it' ? 'The scan' : `${match[1]} step`}”.`,
         from: sentence.from,
         to: sentence.from + match[1].length,
       }),

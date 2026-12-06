@@ -295,3 +295,49 @@ export const splitSkill = action({
     return { ...proposal, files: proposal.files.filter((file) => !taken.has(file.path)), provider: provider.label };
   },
 });
+
+const PASSAGE_START = '<<<PASSAGE>>>';
+const PASSAGE_END = '<<<END PASSAGE>>>';
+
+const SUGGEST_FIX_PROMPT = [
+  'You fix one issue in a SKILL.md file. The file contains instructions that an AI agent follows.',
+  `The passage to fix is marked in the document between ${PASSAGE_START} and ${PASSAGE_END}. Read the whole document for context.`,
+  'Rewrite only the marked passage so the issue is resolved. Use the rest of the document to resolve references, like what "it" or "this" means.',
+  'Keep the meaning and every instruction and constraint. Keep Markdown syntax such as list markers, identifiers, commands, paths, code and links.',
+  'Never change the frontmatter name value. Do not add requirements the author did not state. Change as little as possible.',
+  'Return only the replacement for the marked passage, with no markers, preface, explanation, quotation marks or code fence.',
+].join(' ') + '\n\n' + SKILL_SPEC_RULES;
+
+export const suggestFix = action({
+  args: {
+    document: v.string(),
+    from: v.number(),
+    to: v.number(),
+    title: v.string(),
+    explanation: v.string(),
+    suggestion: v.string(),
+  },
+  handler: async (ctx, { document, from, to, title, explanation, suggestion }) => {
+    const passage = document.slice(from, to);
+    if (!passage.trim()) throw new ConvexError('There is no text to fix here.');
+    if (passage.length > MAX_SELECTION_LENGTH) throw new ConvexError('The passage is too long to fix at once.');
+    if (document.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long for one AI request.');
+    const provider = await defaultProvider(ctx);
+    const text = await complete(
+      provider,
+      SUGGEST_FIX_PROMPT,
+      [
+        `Issue: ${title}`,
+        `Why it matters: ${explanation}`,
+        `How to fix it: ${suggestion}`,
+        '<document>',
+        `${document.slice(0, from)}${PASSAGE_START}${passage}${PASSAGE_END}${document.slice(to)}`,
+        '</document>',
+      ].join('\n'),
+    );
+    const insert = stripFence(text).replace(PASSAGE_START, '').replace(PASSAGE_END, '');
+    if (!insert.trim()) throw new ConvexError('The AI came back with no rewrite. Try again.');
+    if (insert === passage) throw new ConvexError('The AI found nothing to change in this passage.');
+    return { insert, provider: provider.label };
+  },
+});
