@@ -1,11 +1,12 @@
 'use client';
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { redo, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import { Download, MoreHorizontal, Trash2 } from 'lucide-react';
 import { Button } from '@ui-sdk/react/button';
 import { confirm } from '@ui-sdk/react/alert-dialog';
+import { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/react/resizable';
 import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu';
 import { toast } from '@ui-sdk/react/toast';
 import { useAction } from 'convex/react';
@@ -39,6 +40,15 @@ import type {
 const AUTOSAVE_DELAY_MS = 1200;
 const STALE_EDIT_MESSAGE = 'The text changed before this edit could be applied. Select it again and retry.';
 const EDITOR_REGION_ID = 'skill-editor-region';
+const WIDE_QUERY = '(min-width: 1280px)';
+
+function subscribeWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+const useIsWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => true);
 
 type LocatedFinding = Finding & { from: number };
 type AiRun = { status: 'idle' } | { status: 'running' } | { status: 'error'; message: string };
@@ -86,6 +96,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   const [draft, setDraft] = useState(skill.content);
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [mode, setMode] = useState<EditorMode>('edit');
+  const isWide = useIsWide();
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -250,9 +261,6 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
       const end = view.state.doc.length;
       view.dispatch({ selection: { anchor: Math.min(from, end), head: Math.min(to, end) }, scrollIntoView: true });
       if (!window.matchMedia('(pointer: coarse)').matches) view.focus();
-      if (window.matchMedia('(max-width: 1279px)').matches) {
-        document.getElementById(EDITOR_REGION_ID)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      }
     });
   }
 
@@ -370,7 +378,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   };
 
   return (
-    <section aria-labelledby="workspace-title" onKeyDown={handleKeyDown} className="flex min-w-0 flex-1 flex-col">
+    <section aria-labelledby="workspace-title" onKeyDown={handleKeyDown} className="flex h-[calc(100dvh-3rem)] min-w-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3 md:px-6">
         <div className="min-w-0">
           <p className="truncate font-mono text-xs text-muted-foreground">{skill.slug}/SKILL.md</p>
@@ -420,8 +428,13 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
         </p>
       )}
 
-      <div className="grid min-h-0 flex-1 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="flex min-w-0 flex-col">
+      <Resizable
+        key={isWide ? 'row' : 'column'}
+        orientation={isWide ? 'horizontal' : 'vertical'}
+        autoSaveId={isWide ? 'skill-workspace' : 'skill-workspace-stacked'}
+        className="min-h-0 flex-1"
+      >
+        <ResizablePanel id="editor" minSize={isWide ? '28rem' : '12rem'} className="flex min-h-0 min-w-0 flex-col overflow-y-auto p-0">
           <EditorToolbar
             mode={mode}
             onModeChange={setMode}
@@ -432,7 +445,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
             onPreviousIssue={() => stepIssue(-1)}
             onNextIssue={() => stepIssue(1)}
           />
-          <div id={EDITOR_REGION_ID} className="relative flex min-h-[60dvh] flex-1 flex-col">
+          <div id={EDITOR_REGION_ID} className="relative flex flex-[1_0_auto] flex-col">
             <SkillEditor
               initialValue={initialValue}
               label={`Editing ${skill.name}`}
@@ -451,29 +464,42 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
             isActive={mode === 'edit'}
             editor={editorActions}
           />
-        </div>
+        </ResizablePanel>
 
-        <AnalysisPanel
-          report={report}
-          findings={findings}
-          dismissedCount={dismissedKeys.size}
-          sectionActions={sectionActions}
-          ai={{ state: aiState, isStale, onRun: runAiReview }}
-          onApplyFixes={(fixes: TextFix[]) => applyWithNotice(fixes)}
-          onShow={showFinding}
-          onDismiss={dismiss}
-          onRestore={restoreAll}
-          split={{ running: isSplitting, onRun: () => void runSplit() }}
-          suggest={{ pending: suggesting, onRun: (finding) => void runSuggest(finding) }}
-          files={bundled}
+        <ResizableHandle
+          aria-label="Resize analysis panel"
+          className="relative shrink-0 bg-border outline-none after:absolute after:content-[''] hover:bg-primary focus-visible:bg-primary data-dragging:bg-primary data-[orientation=horizontal]:w-px data-[orientation=horizontal]:after:inset-y-0 data-[orientation=horizontal]:after:-left-1 data-[orientation=horizontal]:after:w-2 data-[orientation=vertical]:h-px data-[orientation=vertical]:after:inset-x-0 data-[orientation=vertical]:after:-top-1 data-[orientation=vertical]:after:h-2"
         />
-        <SplitDialog
-          proposal={splitProposal}
-          currentLines={draft.split('\n').length}
-          onApply={applySplit}
-          onCancel={() => setSplitProposal(null)}
-        />
-      </div>
+
+        <ResizablePanel
+          id="analysis"
+          defaultSize={isWide ? '24rem' : '40%'}
+          minSize={isWide ? '22rem' : '10rem'}
+          maxSize={isWide ? '40rem' : '75%'}
+          className="min-h-0 min-w-0 p-0"
+        >
+          <AnalysisPanel
+            report={report}
+            findings={findings}
+            dismissedCount={dismissedKeys.size}
+            sectionActions={sectionActions}
+            ai={{ state: aiState, isStale, onRun: runAiReview }}
+            onApplyFixes={(fixes: TextFix[]) => applyWithNotice(fixes)}
+            onShow={showFinding}
+            onDismiss={dismiss}
+            onRestore={restoreAll}
+            split={{ running: isSplitting, onRun: () => void runSplit() }}
+            suggest={{ pending: suggesting, onRun: (finding) => void runSuggest(finding) }}
+            files={bundled}
+          />
+        </ResizablePanel>
+      </Resizable>
+      <SplitDialog
+        proposal={splitProposal}
+        currentLines={draft.split('\n').length}
+        onApply={applySplit}
+        onCancel={() => setSplitProposal(null)}
+      />
     </section>
   );
 }
