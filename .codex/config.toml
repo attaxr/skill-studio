@@ -1,0 +1,3 @@
+[mcp_servers.skill-studio]
+url = "http://localhost:3000/api/mcp"
+bearer_token_env_var = "SKILL_STUDIO_MCP_TOKEN"

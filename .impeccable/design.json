@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T22:38:54.417299+00:00",
+  "title": "Design System: Skill Studio",
+  "extensions": {
+    "colorMeta": {
+      "paper-white": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "oklch(0.99 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0.000 0)",
+          "oklch(0.26 0.000 0)",
+          "oklch(0.38 0.000 0)",
+          "oklch(0.49 0.000 0)",
+          "oklch(0.61 0.000 0)",
+          "oklch(0.72 0.000 0)",
+          "oklch(0.84 0.000 0)",
+          "oklch(0.95 0.000 0)"
+        ]
+      },
+      "graphite-ink": {
+        "role": "neutral",
+        "displayName": "Graphite Ink",
+        "canonical": "oklch(0.21 0.01 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 260)",
+          "oklch(0.26 0.004 260)",
+          "oklch(0.38 0.006 260)",
+          "oklch(0.49 0.009 260)",
+          "oklch(0.61 0.009 260)",
+          "oklch(0.72 0.006 260)",
+          "oklch(0.84 0.004 260)",
+          "oklch(0.95 0.003 260)"
+        ]
+      },
+      "notebook-grey": {
+        "role": "neutral",
+        "displayName": "Notebook Grey",
+        "canonical": "oklch(0.975 0.004 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.001 260)",
+          "oklch(0.26 0.001 260)",
+          "oklch(0.38 0.002 260)",
+          "oklch(0.49 0.003 260)",
+          "oklch(0.61 0.003 260)",
+          "oklch(0.72 0.002 260)",
+          "oklch(0.84 0.001 260)",
+          "oklch(0.95 0.001 260)"
+        ]
+      },
+      "ruled-grey": {
+        "role": "neutral",
+        "displayName": "Ruled Grey",
+        "canonical": "oklch(0.955 0.005 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.001 260)",
+          "oklch(0.26 0.002 260)",
+          "oklch(0.38 0.003 260)",
+          "oklch(0.49 0.004 260)",
+          "oklch(0.61 0.004 260)",
+          "oklch(0.72 0.003 260)",
+          "oklch(0.84 0.002 260)",
+          "oklch(0.95 0.001 260)"
+        ]
+      },
+      "margin-grey": {
+        "role": "neutral",
+        "displayName": "Margin Grey",
+        "canonical": "oklch(0.47 0.012 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 260)",
+          "oklch(0.26 0.004 260)",
+          "oklch(0.38 0.007 260)",
+          "oklch(0.49 0.010 260)",
+          "oklch(0.61 0.010 260)",
+          "oklch(0.72 0.007 260)",
+          "oklch(0.84 0.004 260)",
+          "oklch(0.95 0.003 260)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(0.91 0.006 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.002 260)",
+          "oklch(0.26 0.002 260)",
+          "oklch(0.38 0.004 260)",
+          "oklch(0.49 0.005 260)",
+          "oklch(0.61 0.005 260)",
+          "oklch(0.72 0.004 260)",
+          "oklch(0.84 0.002 260)",
+          "oklch(0.95 0.002 260)"
+        ]
+      },
+      "field-edge": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "canonical": "oklch(0.7 0.01 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 260)",
+          "oklch(0.26 0.004 260)",
+          "oklch(0.38 0.006 260)",
+          "oklch(0.49 0.009 260)",
+          "oklch(0.61 0.009 260)",
+          "oklch(0.72 0.006 260)",
+          "oklch(0.84 0.004 260)",
+          "oklch(0.95 0.003 260)"
+        ]
+      },
+      "studio-blue": {
+        "role": "primary",
+        "displayName": "Studio Blue",
+        "canonical": "oklch(0.48 0.16 258)",
+        "tonalRamp": [
+          "oklch(0.15 0.040 258)",
+          "oklch(0.26 0.058 258)",
+          "oklch(0.38 0.099 258)",
+          "oklch(0.49 0.140 258)",
+          "oklch(0.61 0.140 258)",
+          "oklch(0.72 0.099 258)",
+          "oklch(0.84 0.058 258)",
+          "oklch(0.95 0.040 258)"
+        ]
+      },
+      "focus-blue": {
+        "role": "primary",
+        "displayName": "Focus Blue",
+        "canonical": "oklch(0.55 0.15 258)",
+        "tonalRamp": [
+          "oklch(0.15 0.037 258)",
+          "oklch(0.26 0.055 258)",
+          "oklch(0.38 0.093 258)",
+          "oklch(0.49 0.131 258)",
+          "oklch(0.61 0.131 258)",
+          "oklch(0.72 0.093 258)",
+          "oklch(0.84 0.055 258)",
+          "oklch(0.95 0.037 258)"
+        ]
+      },
+      "correction-red": {
+        "role": "status",
+        "displayName": "Correction Red",
+        "canonical": "oklch(0.53 0.19 27)",
+        "tonalRamp": [
+          "oklch(0.15 0.048 27)",
+          "oklch(0.26 0.069 27)",
+          "oklch(0.38 0.118 27)",
+          "oklch(0.49 0.166 27)",
+          "oklch(0.61 0.166 27)",
+          "oklch(0.72 0.118 27)",
+          "oklch(0.84 0.069 27)",
+          "oklch(0.95 0.048 27)"
+        ]
+      },
+      "highlighter-amber": {
+        "role": "status",
+        "displayName": "Highlighter Amber",
+        "canonical": "oklch(0.6 0.14 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.035 70)",
+          "oklch(0.26 0.051 70)",
+          "oklch(0.38 0.087 70)",
+          "oklch(0.49 0.122 70)",
+          "oklch(0.61 0.122 70)",
+          "oklch(0.72 0.087 70)",
+          "oklch(0.84 0.051 70)",
+          "oklch(0.95 0.035 70)"
+        ]
+      },
+      "approved-green": {
+        "role": "status",
+        "displayName": "Approved Green",
+        "canonical": "oklch(0.52 0.12 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.030 155)",
+          "oklch(0.26 0.044 155)",
+          "oklch(0.38 0.074 155)",
+          "oklch(0.49 0.105 155)",
+          "oklch(0.61 0.105 155)",
+          "oklch(0.72 0.074 155)",
+          "oklch(0.84 0.044 155)",
+          "oklch(0.95 0.030 155)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles, one per page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings inside a page."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Controls, tables, lists and messages."
+      },
+      "prose": {
+        "displayName": "Prose",
+        "purpose": "Explanations and advice, max 65ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Hints, counts, badges and metadata."
+      },
+      "editor": {
+        "displayName": "Editor",
+        "purpose": "The SKILL.md editing surface, max 80ch."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Ids, paths, excerpts and diffs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 8px 24px -8px color-mix(in oklch, var(--foreground) 25%, transparent)",
+        "purpose": "Editor hover cards and popovers."
+      },
+      {
+        "name": "overlay",
+        "value": "0 1px 2px oklch(0 0 0 / 0.06), 0 8px 24px -8px oklch(0 0 0 / 0.16)",
+        "purpose": "ui-sdk menus, selects and dialogs."
+      }
+    ],
+    "motion": [
+      {
+        "name": "color-transition",
+        "value": "150ms ease",
+        "purpose": "Hover and active color changes only; disabled under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Solid Button",
+      "kind": "button",
+      "refersTo": "button-solid",
+      "description": "The one main action on a view.",
+      "html": "<button class=\"ds-btn-solid\">New skill</button>",
+      "css": ".ds-btn-solid{font-family:Geist,system-ui,sans-serif;font-size:0.875rem;height:32px;padding:0 12px;border:1px solid oklch(0.48 0.16 258);border-radius:6px;background:oklch(0.48 0.16 258);color:oklch(0.99 0 0);font-weight:500;cursor:pointer;transition:background-color .15s}.ds-btn-solid:hover{background:oklch(0.43 0.16 258)}.ds-btn-solid:focus-visible{outline:4px solid oklch(0.55 0.15 258 / .35);outline-offset:0}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "A secondary action beside a solid button.",
+      "html": "<button class=\"ds-btn-outline\">Download ZIP</button>",
+      "css": ".ds-btn-outline{font-family:Geist,system-ui,sans-serif;font-size:0.875rem;height:32px;padding:0 12px;border:1px solid oklch(0.7 0.01 260);border-radius:6px;background:oklch(0.99 0 0);color:oklch(0.21 0.01 260);font-weight:500;cursor:pointer;transition:background-color .15s}.ds-btn-outline:hover{background:oklch(0.955 0.005 260)}.ds-btn-outline:focus-visible{outline:4px solid oklch(0.55 0.15 258 / .35)}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "The default for toolbar, row and dismiss actions.",
+      "html": "<button class=\"ds-btn-ghost\">Dismiss</button>",
+      "css": ".ds-btn-ghost{font-family:Geist,system-ui,sans-serif;font-size:0.875rem;height:32px;padding:0 12px;border:1px solid transparent;border-radius:6px;background:transparent;color:oklch(0.47 0.012 260);font-weight:500;cursor:pointer;transition:background-color .15s,color .15s}.ds-btn-ghost:hover{background:oklch(0.955 0.005 260);color:oklch(0.21 0.01 260)}.ds-btn-ghost:focus-visible{outline:4px solid oklch(0.55 0.15 258 / .35)}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A labelled single-line field.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Model ID</span><input class=\"ds-input\" placeholder=\"claude-opus-5-5\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:Geist,system-ui,sans-serif;font-size:0.875rem;color:oklch(0.21 0.01 260)}.ds-field-label{font-size:0.8125rem;font-weight:500}.ds-input{font-family:Geist,system-ui,sans-serif;font-size:0.875rem;height:32px;padding:0 10px;border:1px solid oklch(0.7 0.01 260);border-radius:6px;background:oklch(0.99 0 0);color:oklch(0.21 0.01 260)}.ds-input::placeholder{color:oklch(0.47 0.012 260)}.ds-input:focus-visible{outline:4px solid oklch(0.55 0.15 258 / .35);border-color:oklch(0.55 0.15 258)}"
+    },
+    {
+      "name": "Top Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "The slim app bar with brand and two links.",
+      "html": "<header class=\"ds-bar\"><a class=\"ds-brand\" href=\"#\"><svg viewBox=\"6 6.5 20 19\" width=\"18\" height=\"18\" aria-hidden=\"true\"><rect x=\"6\" y=\"6.5\" width=\"20\" height=\"5\" rx=\"1.5\" fill=\"currentColor\"/><rect x=\"6\" y=\"13.5\" width=\"12\" height=\"5\" rx=\"1.5\" fill=\"currentColor\"/><rect x=\"20\" y=\"13.5\" width=\"6\" height=\"5\" rx=\"1.5\" fill=\"oklch(0.48 0.16 258)\"/><rect x=\"12\" y=\"20.5\" width=\"14\" height=\"5\" rx=\"1.5\" fill=\"currentColor\"/></svg>Skill Studio</a><nav class=\"ds-nav\" aria-label=\"Primary\"><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\">Skills</a><a class=\"ds-nav-item\" href=\"#\">Settings</a></nav></header>",
+      "css": ".ds-bar{display:flex;align-items:center;gap:24px;height:48px;padding:0 24px;border-bottom:1px solid oklch(0.91 0.006 260);background:oklch(0.99 0 0 / .95);font-family:Geist,system-ui,sans-serif;font-size:0.875rem;}.ds-brand{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:-0.01em;color:oklch(0.21 0.01 260);text-decoration:none}.ds-nav{display:flex;gap:4px}.ds-nav-item{display:flex;align-items:center;height:32px;padding:0 10px;border-radius:6px;color:oklch(0.47 0.012 260);text-decoration:none;transition:background-color .15s,color .15s}.ds-nav-item:hover{background:oklch(0.955 0.005 260);color:oklch(0.21 0.01 260)}.ds-nav-item[aria-current=page]{background:oklch(0.955 0.005 260);color:oklch(0.21 0.01 260);font-weight:500}.ds-nav-item:focus-visible{outline:4px solid oklch(0.55 0.15 258 / .35)}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "A flat hairline container; no shadow.",
+      "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">AI review</h3><p class=\"ds-panel-body\">Checks the whole skill for unclear steps, conflicting rules and filler.</p></section>",
+      "css": ".ds-panel{padding:16px;border:1px solid oklch(0.91 0.006 260);border-radius:8px;background:oklch(0.99 0 0);font-family:Geist,system-ui,sans-serif;font-size:0.875rem;color:oklch(0.21 0.01 260);max-width:28rem}.ds-panel-title{margin:0 0 4px;font-size:0.875rem;font-weight:600}.ds-panel-body{margin:0;line-height:1.625;color:oklch(0.47 0.012 260)}"
+    },
+    {
+      "name": "Diff",
+      "kind": "custom",
+      "refersTo": "diff",
+      "description": "Deleted and inserted text for a proposed or applied fix.",
+      "html": "<p class=\"ds-diff\"><del>perform an analysis of</del> <ins>analyze</ins> the logs</p>",
+      "css": ".ds-diff{font-family:'Geist Mono',ui-monospace,monospace;font-size:0.8125rem;line-height:1.6;color:oklch(0.21 0.01 260)}.ds-diff del{background:color-mix(in oklab,oklch(0.53 0.19 27) 10%,transparent);color:oklch(0.53 0.19 27)}.ds-diff ins{background:color-mix(in oklab,oklch(0.52 0.12 155) 10%,transparent);color:oklch(0.45 0.12 155);text-decoration:none}"
+    },
+    {
+      "name": "Finding Mark",
+      "kind": "custom",
+      "refersTo": "finding-mark",
+      "description": "Wavy underline on a finding in the editor.",
+      "html": "<p class=\"ds-editor\">You should <span class=\"ds-mark\">basically</span> read the <span class=\"ds-mark ds-mark-error\">the</span> logs.</p>",
+      "css": ".ds-editor{font-family:'Geist Mono',ui-monospace,monospace;font-size:0.9375rem;line-height:1.75;color:oklch(0.21 0.01 260)}.ds-mark{text-decoration:underline wavy color-mix(in oklch,oklch(0.6 0.14 70) 70%,transparent);text-decoration-skip-ink:none;text-underline-offset:3px}.ds-mark-error{text-decoration-color:color-mix(in oklch,oklch(0.53 0.19 27) 75%,transparent)}"
+    },
+    {
+      "name": "Score Meter",
+      "kind": "custom",
+      "refersTo": "meter",
+      "description": "A dimension score on the ui-sdk meter parts.",
+      "html": "<div class=\"ds-meter\" role=\"meter\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"84\" aria-label=\"Writing clarity\"><span class=\"ds-meter-label\">Writing clarity</span><span class=\"ds-meter-value\">84</span><span class=\"ds-meter-track\"><span class=\"ds-meter-fill\" style=\"width:84%\"></span></span></div>",
+      "css": ".ds-meter{display:grid;grid-template-columns:1fr auto;gap:6px;width:14rem;font-family:Geist,system-ui,sans-serif;font-size:0.875rem;color:oklch(0.21 0.01 260)}.ds-meter-label{font-size:0.8125rem;font-weight:500}.ds-meter-value{font-size:0.8125rem;color:oklch(0.47 0.012 260);font-variant-numeric:tabular-nums}.ds-meter-track{position:relative;grid-column:1/-1;height:6px;border-radius:3px;background:oklch(0.955 0.005 260);overflow:hidden}.ds-meter-fill{position:absolute;inset-block:0;left:0;background:oklch(0.48 0.16 258)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Lab Notebook",
+    "overview": "Skill Studio looks like a well-kept lab notebook: ruled, quiet pages where the writing and the findings about it are the content, and the instruments stay out of the way. The page is near-white paper with cool graphite text. Structure comes from hairline rules and generous whitespace, not from boxes, shadows or color. When something needs attention, it gets a precise mark: a wavy underline under the problem, a red strike and a green insertion in a diff, a short bar for a score.\n\nComponents are refined and restrained, and the text stays clean and easy to read. Controls are compact and mostly ghost buttons, so a screen full of tools still reads as a page of text. One color, Studio Blue, marks the thing you act on, the item that is selected and the block in the brand mark. Everything else is graphite, grey and paper. The interface is light only and works for one person at a desk, for long sessions of reading and editing.\n\nThe same notebook extends to what the product hands out. Generated fix reports are standalone HTML documents in the same tokens, so a report reads like a page torn from the app.",
+    "keyCharacteristics": [
+      "Near-white paper, graphite ink, cool greys at hue 260; one blue accent.",
+      "Flat surfaces separated by 1px hairlines; shadows only on things that float.",
+      "Geist for the interface, Geist Mono for the skill text, code and data.",
+      "Compact 32px controls, ghost by default, one solid button per view.",
+      "Meaning carried by marks (underlines, strikes, insertions, bars), each paired with text."
+    ],
+    "rules": [
+      {
+        "name": "The One Blue Rule",
+        "body": "Studio Blue is the only accent. It marks what to act on or what is selected, never decoration. A second accent hue is a bug.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mark, Not Fill Rule",
+        "body": "Status colors appear as marks: an underline, text color, a 10% tint behind deleted or inserted text, a small square or a bar. Never fill a large surface with red, amber or green.",
+        "section": "colors"
+      },
+      {
+        "name": "The Amber Contrast Rule",
+        "body": "Highlighter Amber is below 4.5:1 on Paper White. Use it for underlines, dots and bars; for amber text, darken it (lightness 0.52 or lower).",
+        "section": "colors"
+      },
+      {
+        "name": "The Readable First Rule",
+        "body": "Body text never goes below 0.875rem and secondary text never below 0.75rem. Prose stops at 65ch, the editor at 80ch.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Means Material Rule",
+        "body": "Geist Mono is for the skill's own text, code, ids, paths and data. Never use it to make the interface look technical.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Page Rule",
+        "body": "Anything that is part of the page is flat. A shadow means \"this is floating and will go away\".",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep Studio Blue for the one action or selection that matters on a screen (The One Blue Rule).",
+      "**Do** separate content with 1px Hairline rules and whitespace before reaching for a panel.",
+      "**Do** pair every status color with text, an icon or a label, so meaning never depends on color.",
+      "**Do** use ghost buttons by default and one solid button per view.",
+      "**Do** give every control an edge of at least 3:1 against the page and a visible focus ring. Field Edge does not meet this yet (see Colors).",
+      "**Do** use tabular figures for scores, counts and any column of numbers.",
+      "**Do** honor `prefers-reduced-motion`; transitions are color changes only, and they turn off when motion is reduced.",
+      "**Do** build generated reports and documents from these same tokens."
+    ],
+    "donts": [
+      "**Don't** add a second accent color, gradients, or tinted surfaces beyond the Notebook Grey step.",
+      "**Don't** put shadows on panels, cards or tables that are part of the page (The Flat Page Rule).",
+      "**Don't** set Highlighter Amber as small text on Paper White (The Amber Contrast Rule).",
+      "**Don't** use Geist Mono to decorate interface text (The Mono Means Material Rule).",
+      "**Don't** add a dark theme by inverting tokens; the system is light only until a dark set is designed."
+    ]
+  }
+}

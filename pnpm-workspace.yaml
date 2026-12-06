@@ -1,8 +1,18 @@
+packages:
+  - apps/*
+  - packages/*
+
 pmOnFail: ignore
 
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
-
+  - '@turbo/darwin-64@2.11.14'
+  - '@turbo/darwin-arm64@2.11.14'
+  - '@turbo/linux-64@2.11.14'
+  - '@turbo/linux-arm64@2.11.14'
+  - '@turbo/windows-64@2.11.14'
+  - '@turbo/windows-arm64@2.11.14'
+  - turbo@2.11.14
 allowBuilds:
   esbuild: true

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/icon.svg" alt="Skill Studio" width="72" height="72" />
+<img src="apps/web/public/icon.svg" alt="Skill Studio" width="72" height="72" />
 
 # Skill Studio
 
@@ -89,19 +89,19 @@ You need [Node.js](https://nodejs.org) 22 or later and [pnpm](https://pnpm.io).
    pnpm install
    ```
 
-2. Start the Convex backend. The first run creates a local deployment and writes `NEXT_PUBLIC_CONVEX_URL` to `.env.local`. Keep it running.
+2. Set up the Convex backend. This creates a local deployment, pushes the functions and writes `NEXT_PUBLIC_CONVEX_URL` to `apps/web/.env.local`.
 
    ```bash
-   pnpm exec convex dev
+   pnpm --filter web exec convex dev --once
    ```
 
 3. Set the key that encrypts saved API keys and tokens. It must be 32 random bytes, encoded as base64:
 
    ```bash
-   pnpm exec convex env set SKILL_STUDIO_ENCRYPTION_KEY "$(openssl rand -base64 32)"
+   pnpm --filter web exec convex env set SKILL_STUDIO_ENCRYPTION_KEY "$(openssl rand -base64 32)"
    ```
 
-4. In a second terminal, start the app and open <http://localhost:3000>:
+4. Start Convex and the app together, then open <http://localhost:3000>:
 
    ```bash
    pnpm dev
@@ -120,12 +120,77 @@ You need [Node.js](https://nodejs.org) 22 or later and [pnpm](https://pnpm.io).
 > [!TIP]
 > All checks except AI review work without a provider.
 
-To run the tests or build for production:
+To run the tests, the benchmarks or a production build:
 
 ```bash
 pnpm test
+pnpm bench
 pnpm build
 ```
+
+## Deploy with Docker
+
+The Docker setup runs the app with a self-hosted [Convex backend](https://github.com/convex/convex-backend) and its dashboard. You need Docker with Compose v2.
+
+```bash
+# Linux or macOS
+./scripts/deploy.sh
+```
+
+```powershell
+# Windows
+.\scripts\deploy.ps1
+```
+
+The script creates `.env` from `.env.example`, generates a backend secret, pushes the Convex functions and starts the app at <http://localhost:3000>. The dashboard runs at <http://localhost:6791>; sign in with the admin key the script prints. Run the script again to redeploy. Your data stays in the `data` Docker volume.
+
+To deploy on a server, set `CONVEX_CLOUD_ORIGIN` and `CONVEX_SITE_ORIGIN` in `.env` to the public URLs of ports 3210 and 3211 before you run the script. The app bakes `CONVEX_CLOUD_ORIGIN` into the browser code at build time.
+
+## MCP server
+
+Agents can lint, fix, import and export skills through the MCP server at `/api/mcp`. It speaks the 2026-07-28 protocol and falls back to the 2025 protocol for older clients.
+
+1. Optional: set a token in `apps/web/.env.local` and restart `pnpm dev`. Without one, the endpoint needs no auth, so anything that can reach the port can edit your skills. Set a token before you expose the app beyond your own machine.
+
+   ```bash
+   SKILL_STUDIO_MCP_TOKEN=<output of: openssl rand -base64 32>
+   ```
+
+2. Set the same token in the shell that starts your agent. The project configs below read it from `SKILL_STUDIO_MCP_TOKEN`, so no secret is committed. If the server runs without a token, set the variable to any value: the server then ignores it, but some clients refuse to start when it is missing.
+
+   ```bash
+   export SKILL_STUDIO_MCP_TOKEN=<token>        # Linux or macOS
+   ```
+
+   ```powershell
+   $env:SKILL_STUDIO_MCP_TOKEN = '<token>'      # Windows PowerShell
+   ```
+
+3. Open the repository in your agent. Each one picks up its project config:
+
+   | Agent | Config file | Notes |
+   | --- | --- | --- |
+   | Claude Code | [`.mcp.json`](.mcp.json) | Approve the project server when asked, then check it with `/mcp`. |
+   | VS Code (Copilot) | [`.mcp.json`](.mcp.json) | VS Code also reads the workspace-root `.mcp.json`. |
+   | Codex | [`.codex/config.toml`](.codex/config.toml) | Loads only after you trust the project. |
+   | opencode | [`opencode.json`](opencode.json) | |
+   | Cursor | [`.cursor/mcp.json`](.cursor/mcp.json) | Turn the server on in **Settings → MCP**. |
+   | Gemini CLI | [`.gemini/settings.json`](.gemini/settings.json) | Check it with `/mcp`. |
+
+   To use the server from another project, copy the matching file there. Claude Code can also add it for every project:
+
+   ```bash
+   claude mcp add --scope user --transport http skill-studio http://localhost:3000/api/mcp --header "Authorization: Bearer <token>"
+   ```
+
+   > [!NOTE]
+   > The configs point at `http://localhost:3000`, the `pnpm dev` and Docker default. Change the URL if the app runs somewhere else.
+
+4. Install `apps/web/skills/skill-studio-mcp` as a skill in your agent. It teaches the lint, fix and report workflow, and has the agent ask which report format you want (HTML, JSON or Markdown) before a fix run.
+
+Tools: `find_skills`, `read_skill`, `lint_skills`, `check_grammar`, `fix_skills` (bulk Fix all), `build_report`, `rewrite_passage`, `split_skill`, `dismiss_finding`, `write_skill`, `write_skill_file`, `import_skills`, `export_skills` and `restore_skill_version`. The AI tools use the provider set in Settings.
+
+![Claude Code connected to the skill-studio MCP server, listing its 14 tools grouped by find and read, check, fix and edit, and import and report](docs/screenshots/mcp-server.png)
 
 ## Issues
 
@@ -141,7 +206,7 @@ Found a bug or have an idea? [Open an issue](https://github.com/attaxr/skill-stu
 Contributions are welcome.
 
 1. Fork the repository and create a branch from `main`.
-2. Make your change and add tests for any new logic.
+2. Make your change and add tests for any new logic. See [AGENTS.md](AGENTS.md) for the conventions.
 3. Check that `pnpm test` and `pnpm build` pass.
 4. Open a pull request that describes the change and how you tested it.
 
