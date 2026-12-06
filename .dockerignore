@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/.turbo
+**/.convex
+**/.fallow
+**/.env*
+!**/.env.example
+**/*.tsbuildinfo
+**/next-env.d.ts
+.git
+.claude
+.agents
+.impeccable
+docs
+worktrees

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "skill-studio": {
+      "type": "http",
+      "url": "http://localhost:3000/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SKILL_STUDIO_MCP_TOKEN}"
+      }
+    }
+  }
+}
