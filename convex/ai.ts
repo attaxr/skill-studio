@@ -6,7 +6,10 @@ import { action, type ActionCtx } from './_generated/server';
 import { openSecret } from '../lib/security/vault';
 import { PROVIDER_PRESETS, type ProviderKind } from '../lib/ai/providers';
 import { ASSIST_GUIDANCE, isAssistAction } from '../lib/ai/assist-actions';
+import { SKILL_SPEC_RULES } from '../lib/ai/skill-spec';
 import { aiFindingKey } from '../lib/analysis/keys';
+import { readFrontmatterValue } from '../lib/skills/model';
+import { parseSplit } from '../lib/skills/split';
 
 const REQUEST_TIMEOUT_MS = 55_000;
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -17,6 +20,8 @@ const DOCUMENT_CONTEXT_LENGTH = 20_000;
 const MAX_FINDINGS = 15;
 const MAX_PROMPT_LENGTH = 2_000;
 const CURSOR_MARK = '<<<INSERT HERE>>>';
+const SPLIT_OUTPUT_TOKENS = 32_000;
+const SPLIT_TIMEOUT_MS = 300_000;
 
 const findingSchema = z.object({
   category: z.enum(['clarity', 'instructions', 'redundancy', 'structure', 'style']),
@@ -46,7 +51,7 @@ const REVIEW_PROMPT = [
   `- Return at most ${MAX_FINDINGS} findings, most important first. Return an empty list when the skill is solid.`,
   'Reply with JSON only, no prose and no code fence, in this shape:',
   '{"findings":[{"category":"clarity|instructions|redundancy|structure|style","severity":"error|warning|suggestion","kind":"objective|subjective","confidence":"high|medium|low","title":"","explanation":"","suggestion":"","quote":"","replacement":""}]}',
-].join('\n');
+].join('\n') + '\n\n' + SKILL_SPEC_RULES;
 
 const ASSIST_PROMPT = [
   'You edit one selected passage of a SKILL.md file. The file contains instructions that an AI agent follows.',
@@ -54,7 +59,7 @@ const ASSIST_PROMPT = [
   'Keep identifiers, file paths, commands, code, links, Markdown syntax and the frontmatter name value intact.',
   'Match the document language and tone. Do not add requirements the author did not state.',
   'Return only the replacement text, with no preface, explanation, quotation marks, or code fence.',
-].join(' ');
+].join(' ') + '\n\n' + SKILL_SPEC_RULES;
 
 const COMPOSE_PROMPT = [
   'You write new content into a SKILL.md file. The file contains instructions that an AI agent follows.',
@@ -63,7 +68,7 @@ const COMPOSE_PROMPT = [
   'Write direct instructions in the imperative mood. Do not repeat content the document already has.',
   'Never change the frontmatter name value. Do not add requirements the author did not ask for.',
   'Return only the Markdown to insert, with no preface, explanation, or code fence around it.',
-].join(' ');
+].join(' ') + '\n\n' + SKILL_SPEC_RULES;
 
 const ENHANCE_PROMPT = [
   'You improve a request that an author will send to an AI writer working on a SKILL.md file.',
@@ -71,7 +76,7 @@ const ENHANCE_PROMPT = [
   'Use the document to fill in concrete details, such as the section it belongs to or terms the skill already uses.',
   'Keep the author intent. Do not add requirements they did not ask for.',
   'Return only the rewritten request, in at most four sentences, with no preface or quotation marks.',
-].join(' ');
+].join(' ') + '\n\n' + SKILL_SPEC_RULES;
 
 function stripFence(text: string): string {
   return text.trim().replace(/^```[\w-]*\n([\s\S]*?)\n```$/, '$1').trim();
@@ -104,7 +109,12 @@ async function readError(response: Response): Promise<string> {
   return `The AI provider responded with HTTP ${response.status}. Try again.`;
 }
 
-async function complete(provider: Doc<'aiProviders'>, system: string, prompt: string): Promise<string> {
+async function complete(
+  provider: Doc<'aiProviders'>,
+  system: string,
+  prompt: string,
+  { maxTokens = MAX_OUTPUT_TOKENS, timeoutMs = REQUEST_TIMEOUT_MS } = {},
+): Promise<string> {
   const apiKey = await openSecret({ ciphertext: provider.ciphertext, iv: provider.iv });
   const protocol = PROVIDER_PRESETS[provider.kind as ProviderKind]?.protocol ?? 'openai';
   const isAnthropic = protocol === 'anthropic';
@@ -118,17 +128,17 @@ async function complete(provider: Doc<'aiProviders'>, system: string, prompt: st
         : { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(
         isAnthropic
-          ? { model: provider.model, max_tokens: MAX_OUTPUT_TOKENS, system, messages: [{ role: 'user', content: prompt }] }
+          ? { model: provider.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] }
           : {
               model: provider.model,
-              max_tokens: MAX_OUTPUT_TOKENS,
+              max_tokens: maxTokens,
               messages: [
                 { role: 'system', content: system },
                 { role: 'user', content: prompt },
               ],
             },
       ),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new ConvexError('Could not reach the AI provider. Check the base URL in Settings and try again.');
@@ -245,5 +255,43 @@ export const enhancePrompt = action({
     const enhanced = text.trim().replace(/^["“]|["”]$/g, '').trim();
     if (!enhanced) throw new ConvexError('The AI could not improve that request. Try again.');
     return { prompt: enhanced, provider: provider.label };
+  },
+});
+
+const SPLIT_PROMPT = [
+  'You split a SKILL.md file that is too long into a shorter SKILL.md plus reference files, following the Agent Skills progressive disclosure pattern.',
+  'Keep in SKILL.md: the frontmatter exactly as it is, the overview, the core workflow and the rules an agent needs every time.',
+  'Move into references/<topic>.md files: detailed reference material, long examples, tables, edge cases and variants an agent only needs sometimes.',
+  'For every file you create, add one line to SKILL.md that names the file by its relative path and says when to read it.',
+  'Move text as it is. Do not rewrite, summarise or drop any instruction, and do not add new requirements.',
+  'Use lowercase hyphenated file names, one level deep under references/. Do not reuse the paths of existing files.',
+  'Reply with the files only, each starting with a marker line on its own, and no other text:',
+  '=== FILE: SKILL.md ===',
+  '<the full new SKILL.md>',
+  '=== FILE: references/<topic>.md ===',
+  '<the file content>',
+].join('\n') + '\n\n' + SKILL_SPEC_RULES;
+
+export const splitSkill = action({
+  args: { content: v.string(), existingPaths: v.array(v.string()) },
+  handler: async (ctx, { content, existingPaths }) => {
+    if (!content.trim()) throw new ConvexError('The skill is empty.');
+    if (content.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long to split in one AI request.');
+    const provider = await defaultProvider(ctx);
+    const text = await complete(
+      provider,
+      SPLIT_PROMPT,
+      [
+        existingPaths.length ? `Existing files: ${existingPaths.join(', ')}` : 'The skill has no other files yet.',
+        '<skill>',
+        content,
+        '</skill>',
+      ].join('\n'),
+      { maxTokens: SPLIT_OUTPUT_TOKENS, timeoutMs: SPLIT_TIMEOUT_MS },
+    );
+    const proposal = parseSplit(stripFence(text), readFrontmatterValue(content, 'name'));
+    if ('error' in proposal) throw new ConvexError(proposal.error);
+    const taken = new Set(existingPaths);
+    return { ...proposal, files: proposal.files.filter((file) => !taken.has(file.path)), provider: provider.label };
   },
 });

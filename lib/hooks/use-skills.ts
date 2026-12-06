@@ -86,3 +86,14 @@ export function useSkillMutations() {
 }
 
 export { useRevalidating };
+
+export function useSkillFiles(skillId: string) {
+  const files = useQuery(convexQuery(api.skills.files, { skillId: asSkillId(skillId) })).data;
+  const save = useMutation({ mutationFn: useConvexMutation(api.skills.saveFiles) }).mutateAsync;
+  const remove = useMutation({ mutationFn: useConvexMutation(api.skills.removeFile) }).mutateAsync;
+  return {
+    files,
+    saveFiles: (incoming: { path: string; content: string }[]) => save({ skillId: asSkillId(skillId), files: incoming }),
+    removeFile: (path: string) => remove({ skillId: asSkillId(skillId), path }),
+  };
+}

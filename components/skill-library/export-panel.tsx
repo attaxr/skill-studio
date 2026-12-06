@@ -52,7 +52,8 @@ export function ExportPanel({ totalCount, shownIds }: ExportPanelProps) {
   const { data: skills, error } = useQuery(convexQuery(api.skills.exportAll, { ids }));
   const supportsFolders = canWriteToFolder();
 
-  const files = skills ? buildExportFiles(skills, { groupByCategory, includePrompt }) : [];
+  const studioUrl = typeof window === 'undefined' ? undefined : window.location.origin;
+  const files = skills ? buildExportFiles(skills, { groupByCategory, includePrompt, studioUrl }) : [];
   const count = skills?.length ?? 0;
   const ready = skills !== undefined && count > 0;
 
@@ -71,8 +72,8 @@ export function ExportPanel({ totalCount, shownIds }: ExportPanelProps) {
 
   async function copyPrompt() {
     if (!skills) return;
-    await navigator.clipboard.writeText(buildUpdatePrompt(skills, { groupByCategory }));
-    toast.success('Prompt copied. Paste it to your agent from inside the export folder.');
+    await navigator.clipboard.writeText(buildUpdatePrompt(skills, { groupByCategory, studioUrl }));
+    toast.success('Prompt copied. Paste it to your agent; it can use the export folder or fetch the skills from Skill Studio.');
   }
 
   return (

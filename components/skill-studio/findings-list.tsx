@@ -22,9 +22,11 @@ interface FindingsListProps {
   onShow: (finding: Finding) => void;
   onApply: (fix: TextFix) => void;
   onDismiss: (finding: Finding) => void;
+  /** Offered on the skill-length warning: moves detail into reference files. */
+  split?: { running: boolean; onRun: () => void };
 }
 
-export function FindingsList({ findings, onShow, onApply, onDismiss }: FindingsListProps) {
+export function FindingsList({ findings, onShow, onApply, onDismiss, split }: FindingsListProps) {
   if (findings.length === 0) {
     return <p className="py-6 text-center text-sm text-muted-foreground">Nothing to fix here.</p>;
   }
@@ -88,6 +90,12 @@ export function FindingsList({ findings, onShow, onApply, onDismiss }: FindingsL
                 {finding.fix && (
                   <Button data-size="sm" data-variant="solid" onClick={() => onApply(finding.fix!)}>
                     {finding.fix.label}
+                  </Button>
+                )}
+                {split && finding.rule === 'skill-length' && (
+                  <Button data-size="sm" data-variant="solid" disabled={split.running} onClick={split.onRun}>
+                    <Sparkles aria-hidden="true" className="size-4" />
+                    {split.running ? 'Splitting…' : 'Split into reference files'}
                   </Button>
                 )}
                 {finding.from !== undefined && (

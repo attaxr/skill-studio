@@ -8,11 +8,14 @@ import { Button } from '@ui-sdk/react/button';
 import { confirm } from '@ui-sdk/react/alert-dialog';
 import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from '@ui-sdk/react/menu';
 import { toast } from '@ui-sdk/react/toast';
+import { useAction } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { reviewSkill } from '@/app/actions';
 import { analyzeSkill, findingKey, type AiFinding, type Finding, type TextFix } from '@/lib/analysis';
 import { applyTextChanges, type TextChange } from '@/lib/editing/changes';
 import { planAddSection, planDeleteSection, planMoveSection } from '@/lib/editing/sections';
-import { errorMessage, useRecommendations, useSkillDocument, useSkillMutations } from '@/lib/hooks/use-skills';
+import { errorMessage, useRecommendations, useSkillDocument, useSkillFiles, useSkillMutations } from '@/lib/hooks/use-skills';
+import type { SplitProposal } from '@/lib/skills/split';
 import { SKILL_FILE_NAME, type SkillDocument } from '@/lib/skills/model';
 import type { SkillData } from '@/lib/hooks/use-skills';
 import { downloadBlob } from '@/lib/skills/export';
@@ -22,6 +25,7 @@ import { MarkdownPreview } from './markdown-preview';
 import { PromptBar } from './prompt-bar';
 import { SelectionAssistant } from './selection-assistant';
 import { SkillEditor } from './skill-editor';
+import { SplitDialog } from './split-dialog';
 import type {
   AiReviewState,
   EditorActions,
@@ -69,6 +73,10 @@ export function SkillWorkspace({ skillId, initialSkill, onDeleted }: SkillWorksp
 function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted: () => void }) {
   const { saveSkill, removeSkill, dismissFinding, restoreDismissed, recordAnalysis } = useSkillMutations();
   const recommendations = useRecommendations(skill.id);
+  const bundled = useSkillFiles(skill.id);
+  const splitSkill = useAction(api.ai.splitSkill);
+  const [isSplitting, setIsSplitting] = useState(false);
+  const [splitProposal, setSplitProposal] = useState<(SplitProposal & { provider: string }) | null>(null);
 
   const [initialValue, setInitialValue] = useState(skill.content);
   const [draft, setDraft] = useState(skill.content);
@@ -269,6 +277,29 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     toast(count === 0 ? `${provider} found nothing to change.` : `${provider} found ${count} ${count === 1 ? 'issue' : 'issues'}.`);
   }
 
+  async function runSplit() {
+    setIsSplitting(true);
+    try {
+      setSplitProposal(await splitSkill({ content: draft, existingPaths: bundled.files?.map((file) => file.path) ?? [] }));
+    } catch (caught) {
+      toast.error(errorMessage(caught));
+    } finally {
+      setIsSplitting(false);
+    }
+  }
+
+  async function applySplit(proposal: SplitProposal) {
+    try {
+      await bundled.saveFiles(proposal.files);
+    } catch (caught) {
+      toast.error(errorMessage(caught));
+      return;
+    }
+    applyWithNotice([{ from: 0, to: draft.length, original: draft, insert: proposal.skill, label: 'Split into reference files' }]);
+    setSplitProposal(null);
+    toast.success(`Moved detail into ${proposal.files.length} ${proposal.files.length === 1 ? 'file' : 'files'}.`);
+  }
+
   async function dismiss(finding: Finding) {
     try {
       await dismissFinding(skill.id, finding);
@@ -393,6 +424,14 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
           onShow={showFinding}
           onDismiss={dismiss}
           onRestore={restoreAll}
+          split={{ running: isSplitting, onRun: () => void runSplit() }}
+          files={bundled}
+        />
+        <SplitDialog
+          proposal={splitProposal}
+          currentLines={draft.split('\n').length}
+          onApply={applySplit}
+          onCancel={() => setSplitProposal(null)}
         />
       </div>
     </section>

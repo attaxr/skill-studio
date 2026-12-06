@@ -24,6 +24,15 @@ export default defineSchema({
     .index('by_updated', ['updatedAt'])
     .index('by_category', ['categoryId']),
 
+  skillFiles: defineTable({
+    skillId: v.id('skills'),
+    path: v.string(),
+    content: v.string(),
+    updatedAt: v.number(),
+  })
+    .index('by_skill', ['skillId'])
+    .index('by_skill_path', ['skillId', 'path']),
+
   skillVersions: defineTable({
     skillId: v.id('skills'),
     content: v.string(),

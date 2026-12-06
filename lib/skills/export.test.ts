@@ -25,6 +25,24 @@ describe('export', () => {
     expect(prompt).toContain('Never rename a skill');
   });
 
+  it('tells agents where to fetch the new versions when Skill Studio has a URL', () => {
+    const files = buildExportFiles(skills, { groupByCategory: false, includePrompt: true, studioUrl: 'http://localhost:3000' });
+    const prompt = files.at(-1)!.content;
+    expect(prompt).toContain('changed in Skill Studio');
+    expect(prompt).toContain('GET http://localhost:3000/api/skills`');
+    expect(prompt).toContain('| `pdf` | `pdf/SKILL.md` | none | http://localhost:3000/api/skills/pdf |');
+    expect(prompt).toContain('http://localhost:3000/api/skill-guide`');
+    expect(prompt).toContain('http://localhost:3000/api/skill-guide/check-skill');
+  });
+
+  it('exports bundled files beside SKILL.md and lists them in the prompt', () => {
+    const withFiles = [{ ...skills[1], files: [{ path: 'references/forms.md', content: '# Forms\n' }] }];
+    const files = buildExportFiles(withFiles, { groupByCategory: false, includePrompt: true });
+    expect(files.map((file) => file.path)).toEqual(['pdf/SKILL.md', 'pdf/references/forms.md', PROMPT_FILE_NAME]);
+    expect(files.at(-1)!.content).toContain('| `pdf` | `pdf/SKILL.md` | `references/forms.md` |');
+    expect(files.at(-1)!.content).toContain('Creating files is part of the fix');
+  });
+
   it('round-trips through import with the same name and category', () => {
     const [file] = buildExportFiles(skills, { groupByCategory: true, includePrompt: false });
     const parsed = parseSkillFile(file.path, file.content, 'export');

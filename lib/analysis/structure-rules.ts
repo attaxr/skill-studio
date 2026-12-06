@@ -5,6 +5,8 @@ import type { Finding } from './types';
 const TRIGGER_PATTERN = /\b(?:use (?:this|when)|when (?:the )?(?:user|you|asked|requested|a|an)|trigger|when to use|activat)/i;
 const WORKFLOW_PATTERN = /workflow|steps|procedure|instructions|process|how to|guidelines|rules|checklist|method/i;
 const MAX_CONFLICTS = 5;
+const MAX_BODY_LINES = 500;
+const MAX_BODY_TOKENS = 5000;
 const QUOTE_LENGTH = 90;
 
 function quote(sentence: string): string {
@@ -16,6 +18,22 @@ export function analyzeStructure(model: DocumentModel): Finding[] {
   const findings: Finding[] = [];
   const bodyStart = frontmatter?.to ?? 0;
   const canInsertTitle = !frontmatter || frontmatter.closed;
+
+  const body = text.slice(bodyStart);
+  const bodyLines = body.split('\n').length;
+  const bodyTokens = Math.ceil(body.length / 4);
+  if (bodyLines > MAX_BODY_LINES || bodyTokens > MAX_BODY_TOKENS) {
+    findings.push(
+      makeFinding({
+        category: 'structure',
+        rule: 'skill-length',
+        severity: 'warning',
+        title: bodyLines > MAX_BODY_LINES ? `SKILL.md is ${bodyLines} lines long` : `SKILL.md is about ${bodyTokens.toLocaleString('en-US')} tokens`,
+        explanation: `Agents load the whole body when the skill activates. The Agent Skills specification recommends under ${MAX_BODY_LINES} lines and ${MAX_BODY_TOKENS.toLocaleString('en-US')} tokens.`,
+        suggestion: 'Move detailed reference material into files under references/ and say in SKILL.md when to read each one.',
+      }),
+    );
+  }
 
   if (!outline.some((heading) => heading.level === 1) && canInsertTitle) {
     const title = toTitle(folderName) || 'Untitled skill';
