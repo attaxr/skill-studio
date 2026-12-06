@@ -11,6 +11,7 @@ import { aiFindingKey } from '../lib/analysis/keys';
 import { readFrontmatterValue } from '../lib/skills/model';
 import { parseSplit } from '../lib/skills/split';
 import { checkRewrite, removeDashes } from '../lib/ai/rewrite-check';
+import { circuitOpenMessage, isRetryableStatus, MAX_ATTEMPTS, retryDelay } from '../lib/ai/resilience';
 
 const REQUEST_TIMEOUT_MS = 55_000;
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -112,7 +113,37 @@ async function readError(response: Response): Promise<string> {
   return `The AI provider responded with HTTP ${response.status}. Try again.`;
 }
 
+/** The provider is failing, not the request: the breaker counts these. */
+class ProviderDown extends Error {}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * One completion, behind the provider's circuit breaker. Transient failures are retried with backoff
+ * inside the timeout budget. A completion has no side effects, so repeating it is safe.
+ */
 async function complete(
+  ctx: ActionCtx,
+  provider: Doc<'aiProviders'>,
+  system: string,
+  prompt: string,
+  options: { maxTokens?: number; timeoutMs?: number } = {},
+): Promise<string> {
+  const gate = await ctx.runMutation(internal.aiCircuits.admit, { providerId: provider._id });
+  if (!gate.admitted) throw new ConvexError(circuitOpenMessage(provider.label, gate.retryInMs));
+  let providerOk = true;
+  try {
+    return await completeWithRetry(provider, system, prompt, options);
+  } catch (caught) {
+    if (!(caught instanceof ProviderDown)) throw caught;
+    providerOk = false;
+    throw new ConvexError(caught.message);
+  } finally {
+    await ctx.runMutation(internal.aiCircuits.record, { providerId: provider._id, ok: providerOk });
+  }
+}
+
+async function completeWithRetry(
   provider: Doc<'aiProviders'>,
   system: string,
   prompt: string,
@@ -121,32 +152,46 @@ async function complete(
   const apiKey = await openSecret({ ciphertext: provider.ciphertext, iv: provider.iv });
   const protocol = PROVIDER_PRESETS[provider.kind as ProviderKind]?.protocol ?? 'openai';
   const isAnthropic = protocol === 'anthropic';
+  const deadline = Date.now() + timeoutMs;
 
-  let response: Response;
-  try {
-    response = await fetch(isAnthropic ? `${provider.baseUrl}/messages` : `${provider.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: isAnthropic
-        ? { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION }
-        : { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify(
-        isAnthropic
-          ? { model: provider.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] }
-          : {
-              model: provider.model,
-              max_tokens: maxTokens,
-              messages: [
-                { role: 'system', content: system },
-                { role: 'user', content: prompt },
-              ],
-            },
-      ),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch {
-    throw new ConvexError('Could not reach the AI provider. Check the base URL in Settings and try again.');
+  let response: Response | null = null;
+  let lastFailure = 'Could not reach the AI provider. Check the base URL in Settings and try again.';
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new ProviderDown('The AI provider did not answer in time. Try again.');
+    try {
+      response = await fetch(isAnthropic ? `${provider.baseUrl}/messages` : `${provider.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: isAnthropic
+          ? { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION }
+          : { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify(
+          isAnthropic
+            ? { model: provider.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] }
+            : {
+                model: provider.model,
+                max_tokens: maxTokens,
+                messages: [
+                  { role: 'system', content: system },
+                  { role: 'user', content: prompt },
+                ],
+              },
+        ),
+        signal: AbortSignal.timeout(remaining),
+      });
+    } catch (caught) {
+      // A timeout has spent the whole budget, so there is no time left to retry it.
+      if (caught instanceof Error && caught.name === 'TimeoutError') throw new ProviderDown('The AI provider did not answer in time. Try again.');
+      response = null;
+    }
+    if (response?.ok) break;
+    if (response && !isRetryableStatus(response.status)) throw new ConvexError(await readError(response));
+    if (response) lastFailure = await readError(response);
+    const wait = retryDelay(attempt, response?.headers.get('retry-after') ?? null);
+    if (attempt === MAX_ATTEMPTS || wait === null || Date.now() + wait >= deadline) throw new ProviderDown(lastFailure);
+    await sleep(wait);
   }
-  if (!response.ok) throw new ConvexError(await readError(response));
+  if (!response?.ok) throw new ProviderDown(lastFailure);
 
   const body = (await response.json().catch(() => null)) as {
     content?: Array<{ type?: string; text?: string }>;
@@ -184,7 +229,7 @@ export const review = action({
     if (!content.trim()) throw new ConvexError('The skill is empty. Write something to review first.');
     if (content.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long for one AI review.');
     const provider = await defaultProvider(ctx);
-    const findings = parseFindings(await complete(provider, REVIEW_PROMPT, `Review this SKILL.md file.\n\n<skill>\n${content}\n</skill>`));
+    const findings = parseFindings(await complete(ctx, provider, REVIEW_PROMPT, `Review this SKILL.md file.\n\n<skill>\n${content}\n</skill>`));
     await ctx.runMutation(internal.recommendations.storeAiFindings, {
       skillId,
       findings: findings.map((finding) => ({ key: aiFindingKey(finding), finding })),
@@ -203,6 +248,7 @@ export const assist = action({
     }
     const provider = await defaultProvider(ctx);
     const text = await complete(
+      ctx,
       provider,
       ASSIST_PROMPT,
       [
@@ -226,6 +272,7 @@ export const assist = action({
  * to the model, which revises up to MAX_REWRITE_REVISIONS times. A dash it keeps is swapped for a comma.
  */
 async function writeChecked(
+  ctx: ActionCtx,
   provider: Doc<'aiProviders'>,
   system: string,
   request: string[],
@@ -245,7 +292,7 @@ async function writeChecked(
           'The style checker found these problems in your previous answer. Fix all of them and reply in the same format:',
           ...problems.map((problem) => `- ${problem}`),
         ];
-    const draft = clean(await complete(provider, system, [...request, ...feedback].join('\n')));
+    const draft = clean(await complete(ctx, provider, system, [...request, ...feedback].join('\n')));
     if (!draft.trim()) break;
     text = draft;
     problems = check(text);
@@ -262,6 +309,7 @@ export const compose = action({
     if (selection.length > MAX_SELECTION_LENGTH) throw new ConvexError('The selection is too long. Select a smaller passage.');
     const provider = await defaultProvider(ctx);
     const insert = await writeChecked(
+      ctx,
       provider,
       COMPOSE_PROMPT,
       [
@@ -286,6 +334,7 @@ export const enhancePrompt = action({
     checkPrompt(prompt);
     const provider = await defaultProvider(ctx);
     const text = await complete(
+      ctx,
       provider,
       ENHANCE_PROMPT,
       [`Request: ${prompt.trim()}`, '<document>', document.slice(0, DOCUMENT_CONTEXT_LENGTH), '</document>'].join('\n'),
@@ -317,6 +366,7 @@ export const splitSkill = action({
     if (content.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long to split in one AI request.');
     const provider = await defaultProvider(ctx);
     const text = await complete(
+      ctx,
       provider,
       SPLIT_PROMPT,
       [
@@ -373,6 +423,7 @@ export const suggestFix = action({
     ];
 
     const insert = await writeChecked(
+      ctx,
       provider,
       SUGGEST_FIX_PROMPT,
       request,
@@ -383,5 +434,68 @@ export const suggestFix = action({
     if (!insert.trim()) throw new ConvexError('The AI came back with no rewrite. Try again.');
     if (insert === passage) throw new ConvexError('The AI found nothing to change in this passage.');
     return { insert, provider: provider.label };
+  },
+});
+
+const FIX_SKILL_PROMPT = [
+  'You fix listed problems in a SKILL.md file. The file contains instructions that an AI agent follows.',
+  'For each problem, find the shortest passage that has to change and write its replacement. Read the whole document for context.',
+  'Keep the meaning and every instruction and constraint. Keep Markdown syntax, identifiers, commands, paths, code and links.',
+  'A problem about something missing, like examples, is fixed by quoting the nearest passage and replacing it with that passage plus the addition.',
+  'Skip a problem when fixing it needs a decision only the author can make. Never change the frontmatter name value.',
+  'Write plain, direct English: no em or en dashes, no filler or stock phrases, no hedging.',
+  'quote is copied exactly from the document, character for character, and must appear only once in it.',
+  'problem is the number of the problem the edit fixes.',
+  'Reply with JSON only, no prose and no code fence, in this shape: {"edits":[{"problem":1,"quote":"","replacement":""}]}',
+].join(' ') + '\n\n' + SKILL_SPEC_RULES;
+
+const MAX_FIX_PROBLEMS = 20;
+const editsSchema = z.object({
+  edits: z.array(z.object({ problem: z.number().optional(), quote: z.string(), replacement: z.string() })),
+});
+
+function parseEdits(text: string) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  try {
+    const parsed = editsSchema.safeParse(JSON.parse(text.slice(start, end + 1)));
+    if (parsed.success) return parsed.data.edits;
+  } catch {
+    // Reported below.
+  }
+  throw new ConvexError('The AI fixes came back in an unexpected format. Try again.');
+}
+
+/**
+ * Asks for edits that fix the problems the rules could not, for the library's Fix all. An edit is kept
+ * only when its quote is found exactly once, it leaves the name alone, and our own rules find nothing new in it.
+ */
+export const fixSkill = action({
+  args: {
+    document: v.string(),
+    problems: v.array(v.object({ title: v.string(), suggestion: v.string(), excerpt: v.optional(v.string()) })),
+  },
+  handler: async (ctx, { document, problems }) => {
+    if (document.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long for one AI request.');
+    if (problems.length === 0) return { changes: [], provider: '' };
+    const provider = await defaultProvider(ctx);
+    const listed = problems.slice(0, MAX_FIX_PROBLEMS).map(
+      (problem, index) => `${index + 1}. ${problem.title}. ${problem.suggestion}${problem.excerpt ? ` Text: "${problem.excerpt}"` : ''}`,
+    );
+    const text = await complete(ctx, provider, FIX_SKILL_PROMPT, ['Problems:', ...listed, '<document>', document, '</document>'].join('\n'));
+
+    const name = readFrontmatterValue(document, 'name');
+    const changes: Array<{ from: number; to: number; original: string; insert: string; label: string }> = [];
+    for (const { problem, quote, replacement } of parseEdits(stripFence(text))) {
+      const from = quote ? document.indexOf(quote) : -1;
+      if (from < 0 || document.indexOf(quote, from + 1) >= 0 || replacement === quote) continue;
+      const to = from + quote.length;
+      const insert = /[—–]/.test(quote) ? replacement : removeDashes(replacement);
+      if (readFrontmatterValue(document.slice(0, from) + insert + document.slice(to), 'name') !== name) continue;
+      if (checkRewrite(document, from, to, insert, '').length > 0) continue;
+      if (changes.some((change) => from < change.to && change.from < to)) continue;
+      changes.push({ from, to, original: quote, insert, label: problems[(problem ?? 0) - 1]?.title ?? 'AI fix' });
+    }
+    return { changes, provider: provider.label };
   },
 });

@@ -38,7 +38,10 @@ export function applyTextChanges(view: EditorView, changes: TextChange[], userEv
 }
 
 /** The same rules as applyTextChanges, on a plain string: stale and overlapping changes are skipped. */
-export function applyChangesToText(text: string, changes: readonly TextChange[]): { text: string; count: number } {
+export function applyChangesToText(
+  text: string,
+  changes: readonly TextChange[],
+): { text: string; count: number; applied: TextChange[] } {
   const ordered = [...changes].sort((a, b) => a.from - b.from || a.to - b.to);
   const accepted: TextChange[] = [];
   let cursor = -1;
@@ -48,6 +51,6 @@ export function applyChangesToText(text: string, changes: readonly TextChange[])
     cursor = change.to;
   }
   let result = text;
-  for (const change of accepted.reverse()) result = result.slice(0, change.from) + change.insert + result.slice(change.to);
-  return { text: result, count: accepted.length };
+  for (const change of [...accepted].reverse()) result = result.slice(0, change.from) + change.insert + result.slice(change.to);
+  return { text: result, count: accepted.length, applied: accepted };
 }

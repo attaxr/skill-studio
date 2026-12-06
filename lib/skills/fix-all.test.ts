@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findingKey, analyzeSkill } from '../analysis';
 import { applyChangesToText } from '../editing/changes';
-import { autoFixSkill } from './fix-all';
+import { applyAndRecord, autoFixSkill, remainingProblems, undoFix } from './fix-all';
 
 const skill = (description: string, body: string) =>
   `---\nname: incident-notes\ndescription: ${description}\n---\n\n# Incidents\n\n${body}\n`;
@@ -13,7 +13,7 @@ describe('applyChangesToText', () => {
       { from: 2, to: 7, original: 'e two', insert: 'x', label: '' },
       { from: 8, to: 13, original: 'THREE', insert: '3', label: '' },
     ]);
-    expect(result).toEqual({ text: '1 two three', count: 1 });
+    expect(result).toMatchObject({ text: '1 two three', count: 1 });
   });
 });
 
@@ -49,11 +49,57 @@ describe('autoFixSkill', () => {
     expect(content).toContain('unauthenticated request\n  receives.');
   });
 
+  it('applies every built-in fix, the dash fixes and earlier AI rewrites', () => {
+    const body = 'Run the scan — then read it — and write it down — then stop — now.\n\nThe report lists every host.';
+    const aiFindings = [
+      {
+        category: 'clarity' as const,
+        severity: 'warning' as const,
+        kind: 'subjective' as const,
+        confidence: 'high' as const,
+        title: 'Vague',
+        explanation: '',
+        suggestion: '',
+        quote: 'The report lists every host.',
+        replacement: 'The report lists every host it scanned.',
+      },
+    ];
+    const { content } = autoFixSkill(skill('Scans hosts. Use when: a scan finishes.', body), 'incident-notes', new Set(), aiFindings);
+    expect(content).not.toContain('—');
+    expect(content).toContain('every host it scanned.');
+  });
+
+  it('leaves the AI what the rules cannot fix, but never the name or a split', () => {
+    const body = 'Archive the logs. gzip the archive.';
+    const titles = remainingProblems(skill('Compresses archives. Use when: a backup finishes.', body), 'incident-notes', new Set()).map(
+      (problem) => problem.title,
+    );
+    expect(titles.some((title) => /lowercase/i.test(title))).toBe(true);
+    expect(remainingProblems(skill('x', 'y'), 'other-folder', new Set()).some((problem) => /name/i.test(problem.title))).toBe(false);
+  });
+
   it('leaves dismissed findings alone', () => {
     const dismissed = new Set(
       analyzeSkill(text, 'incident-notes').findings.filter((finding) => finding.fix).map((finding) => findingKey(finding)),
     );
-    expect(autoFixSkill(text, 'incident-notes', dismissed)).toEqual({ content: text, applied: 0 });
+    expect(autoFixSkill(text, 'incident-notes', dismissed)).toEqual({ content: text, applied: 0, fixes: [] });
+  });
+});
+
+describe('undoFix', () => {
+  const change = (from: number, original: string, insert: string) => ({ from, to: from + original.length, original, insert, label: 'Fix' });
+
+  it('reverses one fix after later fixes moved it, and leaves the others', () => {
+    const { text, fixes } = applyAndRecord('Run the scan. Read the log. Write it down.', [change(0, 'Run', 'Start'), change(14, 'Read', 'Check')], () => 'rule');
+    expect(text).toBe('Start the scan. Check the log. Write it down.');
+    expect(undoFix(text, fixes[0])).toBe('Run the scan. Check the log. Write it down.');
+    expect(undoFix(undoFix(text, fixes[1])!, fixes[0])).toBe('Run the scan. Read the log. Write it down.');
+  });
+
+  it('refuses when the fixed text was edited since', () => {
+    const { text, fixes } = applyAndRecord('Run the scan.', [change(0, 'Run', 'Start')], () => 'ai');
+    expect(fixes[0]).toMatchObject({ issue: 'Fix', source: 'ai', original: 'Run', insert: 'Start' });
+    expect(undoFix(text.replace('Start the', 'Begin the'), fixes[0])).toBeNull();
   });
 });
 

@@ -74,6 +74,13 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }),
+  // Shared by every action, so parallel calls to a failing provider stop together.
+  aiCircuits: defineTable({
+    providerId: v.id('aiProviders'),
+    failures: v.number(),
+    openUntil: v.number(),
+    probeUntil: v.number(),
+  }).index('by_provider', ['providerId']),
   githubConnections: defineTable({
     login: v.string(),
     ciphertext: v.string(),
