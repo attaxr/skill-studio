@@ -83,7 +83,7 @@ export function lineAt(masked: string, index: number): string {
   return masked.slice(start, end === -1 ? masked.length : end);
 }
 
-export function findFrontmatter(text: string): FrontmatterBlock | null {
+function findFrontmatter(text: string): FrontmatterBlock | null {
   const lines = splitLines(text);
   if (lines[0]?.text.trimEnd() !== '---') return null;
   const closing = lines.findIndex((line, index) => index > 0 && line.text.trimEnd() === '---');
@@ -113,7 +113,7 @@ function isFenceClose(line: string, fence: string): boolean {
  * Returns text of identical length where frontmatter, fenced code, inline code and URLs are replaced
  * with underscores. Offsets stay aligned with the original document.
  */
-export function maskNonProse(text: string, frontmatter: FrontmatterBlock | null): string {
+function maskNonProse(text: string, frontmatter: FrontmatterBlock | null): string {
   const output: string[] = [];
   let fence: string | null = null;
   for (const line of splitLines(text)) {
@@ -137,7 +137,7 @@ export function maskNonProse(text: string, frontmatter: FrontmatterBlock | null)
   return output.join('\n');
 }
 
-export function extractOutline(text: string, masked: string): OutlineItem[] {
+function extractOutline(text: string, masked: string): OutlineItem[] {
   const original = splitLines(text);
   const maskedLines = splitLines(masked);
   const headings: Array<Pick<OutlineItem, 'level' | 'title' | 'from' | 'lineEnd'>> = [];
@@ -162,7 +162,7 @@ export function extractOutline(text: string, masked: string): OutlineItem[] {
   });
 }
 
-export function extractSentences(masked: string): Sentence[] {
+function extractSentences(masked: string): Sentence[] {
   const sentences: Sentence[] = [];
   for (const line of splitLines(masked)) {
     if (line.text.trim() === '' || /^\s*#{1,6}\s/.test(line.text) || /^\s*\|/.test(line.text)) continue;
@@ -197,10 +197,6 @@ export function buildDocumentModel(text: string, folderName: string): DocumentMo
     words: countWords(masked),
     folderName,
   };
-}
-
-export function outlineOf(text: string): OutlineItem[] {
-  return buildDocumentModel(text, '').outline;
 }
 
 export function contentTokens(text: string): Set<string> {

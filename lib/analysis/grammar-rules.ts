@@ -92,7 +92,7 @@ const TERMS: ReadonlyArray<readonly [string, string]> = [
 const SPELLING_PATTERN = new RegExp(`\\b(${Object.keys(SPELLING).join('|')})\\b`, 'gi');
 const CONTRACTION_PATTERN = new RegExp(`\\b(${Object.keys(CONTRACTIONS).join('|')})\\b`, 'gi');
 const COULD_OF_PATTERN = /\b(could|would|should|must|might) of\b/gi;
-const REPEATED_WORD_PATTERN = /\b([A-Za-z]+)([ \t]+)\1\b/gi;
+const REPEATED_WORD_PATTERN = /\b([A-Za-z]+)(?:[ \t]+\1\b)+/gi;
 const ARTICLE_PATTERN = /\b([Aa]) ([A-Za-z]+)\b/g;
 const ARTICLE_EXCEPTION = /^(?:uni|use|usu|one|once|eu|ut|ui|url|uri)/i;
 const DOUBLE_SPACE_PATTERN = /(\S) {2,}(?=\S)/g;
@@ -100,6 +100,12 @@ const SPACE_BEFORE_PUNCTUATION_PATTERN = /(\S) +([,.;:!?])/g;
 const MISSING_SPACE_AFTER_COMMA_PATTERN = /\b([A-Za-z]{2,}),([A-Za-z]{2,})\b/g;
 const SENTENCE_CASE_PATTERN = /([.!?])\s+([a-z][a-z'’-]*)/g;
 const ABBREVIATION_BEFORE_PERIOD = /\b(?:e\.g|i\.e|etc|vs|v)\.$/i;
+
+/** The range and fix that swap a matched word for its correct form, keeping its case. */
+function correction(text: string, match: { value: string; from: number; to: number }, target: string) {
+  const fix = replacementFix(text, match.from, match.to, matchCase(match.value, target), `Change to “${target}”`);
+  return { from: match.from, to: match.to, fix };
+}
 
 export function analyzeGrammar(model: DocumentModel): Finding[] {
   const { text, masked } = model;
@@ -116,9 +122,7 @@ export function analyzeGrammar(model: DocumentModel): Finding[] {
         title: `Possible misspelling “${match.value}”`,
         explanation: `“${match.value}” is not the standard spelling.`,
         suggestion: `Change it to “${target}”.`,
-        from: match.from,
-        to: match.to,
-        fix: replacementFix(text, match.from, match.to, matchCase(match.value, target), `Change to “${target}”`),
+        ...correction(text, match, target),
       }),
     );
   }
@@ -133,9 +137,7 @@ export function analyzeGrammar(model: DocumentModel): Finding[] {
         title: `Missing apostrophe in “${match.value}”`,
         explanation: 'Contractions need an apostrophe to be spelled correctly.',
         suggestion: `Use “${target}”.`,
-        from: match.from,
-        to: match.to,
-        fix: replacementFix(text, match.from, match.to, matchCase(match.value, target), `Change to “${target}”`),
+        ...correction(text, match, target),
       }),
     );
   }

@@ -1,5 +1,5 @@
 // Files a skill bundles beside SKILL.md, following the Agent Skills folder conventions.
-export const SKILL_FILE_DIRS = ['references', 'scripts', 'assets'] as const;
+const SKILL_FILE_DIRS = ['references', 'scripts', 'assets'] as const;
 export const MAX_FILE_CHARS = 200_000;
 export const MAX_FILES_PER_SKILL = 50;
 

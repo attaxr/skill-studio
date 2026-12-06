@@ -6,6 +6,7 @@ import { ConvexError } from 'convex/values';
 import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import type { AssistAction } from '@/lib/ai/assist-actions';
+import type { TextChange } from '@/lib/editing/changes';
 import { LIBRARY_TAG, skillTag } from '@/lib/server/library';
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -48,7 +49,7 @@ export async function composeIntoSkill(input: {
   document: string;
   from: number;
   to: number;
-}): Promise<ActionResult<{ insert: string; provider: string }>> {
+}): Promise<ActionResult<{ changes: TextChange[]; provider: string }>> {
   try {
     return { ok: true, data: await fetchAction(api.ai.compose, input) };
   } catch (error) {

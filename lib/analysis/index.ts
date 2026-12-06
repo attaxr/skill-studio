@@ -1,4 +1,5 @@
 import type { AiFinding } from './types';
+import { trimOverlap } from '../editing/changes';
 import { analyzeComputational, measureReadability } from './computational-rules';
 import { analyzeFrontmatter } from './frontmatter-rules';
 import { analyzeGrammar } from './grammar-rules';
@@ -11,9 +12,7 @@ import { analyzeStructure } from './structure-rules';
 import { analyzeWriting } from './writing-rules';
 import type { AnalysisCategory, AnalysisReport, Finding, FindingKind, TextFix } from './types';
 
-export { aiFindingKey } from './keys';
-export type { Readability } from './computational-rules';
-export type { AiFinding, AnalysisReport, Confidence, Finding, FindingKind, Severity, TextFix } from './types';
+export type { AiFinding, AnalysisReport, Finding, FindingKind, Severity, TextFix } from './types';
 
 const EXCERPT_LENGTH = 120;
 
@@ -44,15 +43,18 @@ function locateQuote(text: string, quote: string): { from: number; to: number } 
 /** The suggested rewrite is in the text and the quoted original is gone, so the finding is resolved. */
 function isApplied(text: string, finding: AiFinding): boolean {
   const replacement = finding.replacement.trim();
-  return replacement !== '' && locateQuote(text, finding.quote) === null && text.includes(replacement);
+  if (replacement === '' || !text.includes(replacement)) return false;
+  // A rewrite that keeps the quote and adds to it still contains the quote once applied.
+  return locateQuote(text, finding.quote) === null || replacement.includes(finding.quote.trim());
 }
 
 function aiToFinding(text: string, finding: AiFinding): Finding {
   const range = locateQuote(text, finding.quote);
   const original = range ? text.slice(range.from, range.to) : '';
-  const hasRewrite = range !== null && finding.replacement.trim() !== '' && finding.replacement !== original;
+  const insert = range ? trimOverlap(text, range.from, range.to, finding.replacement) : '';
+  const hasRewrite = range !== null && finding.replacement.trim() !== '' && insert !== original;
   const fix: TextFix | undefined = range && hasRewrite
-    ? { from: range.from, to: range.to, original, insert: finding.replacement, label: 'Apply suggested rewrite' }
+    ? { from: range.from, to: range.to, original, insert, label: 'Apply suggested rewrite' }
     : undefined;
 
   return {

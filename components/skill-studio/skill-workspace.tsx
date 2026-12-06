@@ -467,15 +467,11 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
             />
             {mode === 'preview' && <MarkdownPreview content={deferredDraft} />}
             {mode === 'edit' && (
-              <PromptBar documentText={draft} editor={editorActions} hasSelection={selection !== null} focusRequest={promptFocus} />
+              <PromptBar documentText={draft} editor={editorActions} hasSelection={selection !== null} focusRequest={promptFocus}>
+                <SelectionAssistant selection={selection} documentText={draft} isActive editor={editorActions} />
+              </PromptBar>
             )}
           </div>
-          <SelectionAssistant
-            selection={selection}
-            documentText={draft}
-            isActive={mode === 'edit'}
-            editor={editorActions}
-          />
         </ResizablePanel>
 
         <ResizableHandle

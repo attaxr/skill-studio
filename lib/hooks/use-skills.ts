@@ -73,7 +73,7 @@ export function useSkillMutations() {
   const record = useMutation({ mutationFn: useConvexMutation(api.analyses.record) }).mutateAsync;
 
   return {
-    createSkill: (name: string) => create({ name }),
+    createSkill: (content: string) => create({ content }),
     saveSkill: (skillId: string, content: string) => save({ id: asSkillId(skillId), content }),
     removeSkill: (skillId: string) => remove({ id: asSkillId(skillId) }),
     seedStarters: () => seed({}),

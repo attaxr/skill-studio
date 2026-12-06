@@ -27,7 +27,7 @@ const KIND_FILTERS: ReadonlyArray<{ value: KindFilter; label: string }> = [
   { value: 'subjective', label: 'Style' },
 ];
 
-export interface AiControl {
+interface AiControl {
   state: AiReviewState;
   isStale: boolean;
   /** Resolves when the review finishes, so the button shows its own pending state. */

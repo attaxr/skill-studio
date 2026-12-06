@@ -58,7 +58,7 @@ const highlightField = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-export interface FindingActions {
+interface FindingActions {
   onApply: (finding: Finding) => void;
   onSuggest: (finding: Finding) => void;
   onRewrite: (finding: Finding) => void;

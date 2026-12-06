@@ -2,7 +2,7 @@ import { contentTokens, countWords, escapeRegExp, makeFinding, matchesOf, simila
 import { deletionFix, matchCase, replacementFix } from './fixes';
 import type { Finding } from './types';
 
-export const VERBOSE_PHRASES: ReadonlyArray<readonly [string, string]> = [
+const VERBOSE_PHRASES: ReadonlyArray<readonly [string, string]> = [
   ['in order to', 'to'],
   ['due to the fact that', 'because'],
   ['make sure that', 'ensure that'],
@@ -23,11 +23,11 @@ export const VERBOSE_PHRASES: ReadonlyArray<readonly [string, string]> = [
   ['utilize', 'use'],
 ];
 
-export function phrasePattern(phrase: string): RegExp {
+function phrasePattern(phrase: string): RegExp {
   return new RegExp(`\\b${escapeRegExp(phrase)}\\b`, 'gi');
 }
 
-export const FILLER_PATTERN = /\b(?:very|really|basically|essentially|actually|literally|truly|quite)[ \t]+/gi;
+const FILLER_PATTERN = /\b(?:very|really|basically|essentially|actually|literally|truly|quite)[ \t]+/gi;
 
 const SENTENCE_START = /(?:^|[.!?:]\s+|\n[ \t]*(?:[-*+]|\d+\.)?[ \t]*)$/;
 

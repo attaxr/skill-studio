@@ -31,7 +31,7 @@ export function isSkillFilePath(path: string): boolean {
   return path === SKILL_FILE_NAME || path.endsWith(`/${SKILL_FILE_NAME}`);
 }
 
-export function categoryForPath(path: string, rootName: string): string {
+function categoryForPath(path: string, rootName: string): string {
   const segments = path.split('/');
   const source = segments.length >= 3 ? segments[segments.length - 3] : rootName;
   return toTitle(toSkillId(source)) || UNCATEGORIZED;

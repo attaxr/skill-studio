@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState, type SubmitEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Download, Plus, Search, Tags, Upload, X } from 'lucide-react';
 import { Button } from '@ui-sdk/react/button';
 import {
@@ -14,13 +13,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@ui-sdk/react/dialog';
-import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { ChoiceSelect } from '@/components/ui/choice-select';
 import { useCategories, useGithubStatus } from '@/lib/hooks/use-library';
 import { errorMessage, useSkillLibrary, useSkillMutations } from '@/lib/hooks/use-skills';
 import type { LibraryData } from '@/lib/hooks/use-skills';
 import { CategoryManager } from './category-manager';
+import { CreateSkillWizard } from './create-skill-wizard';
 import { ExportPanel } from './export-panel';
 import { AnalyseAllButton, type SkillHealth } from './analyse-all-button';
 import { FixAllButton } from './fix-all-button';
@@ -40,14 +39,15 @@ interface ToolDialogProps {
   onOpenChange?: (open: boolean) => void;
   variant?: 'solid';
   wide?: boolean;
+  initialFocus?: string;
 }
 
-function ToolDialog({ trigger, title, description, children, open, onOpenChange, variant, wide }: ToolDialogProps) {
+function ToolDialog({ trigger, title, description, children, open, onOpenChange, variant, wide, initialFocus }: ToolDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger data-variant={variant}>{trigger}</DialogTrigger>
       <DialogBackdrop />
-      <DialogContent className={wide ? 'w-[min(40rem,calc(100vw-2rem))]' : 'w-[min(28rem,calc(100vw-2rem))]'}>
+      <DialogContent initialFocus={initialFocus} className={wide ? 'w-[min(40rem,calc(100vw-2rem))]' : 'w-[min(28rem,calc(100vw-2rem))]'}>
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <DialogTitle>{title}</DialogTitle>
@@ -82,45 +82,6 @@ function EmptyLibrary({ onError }: { onError: (message: string) => void }) {
       </p>
       <Button onClick={addStarters}>Add starter skills</Button>
     </div>
-  );
-}
-
-function CreateSkillForm() {
-  const router = useRouter();
-  const { createSkill } = useSkillMutations();
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setError(null);
-    try {
-      router.push(`/skills/${await createSkill(trimmed)}`);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    }
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <Field invalid={error !== null}>
-        <FieldLabel>Name</FieldLabel>
-        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Incident summaries" autoFocus />
-        <FieldDescription>You can change the name later in the skill’s frontmatter.</FieldDescription>
-      </Field>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end">
-        <Button type="submit" data-variant="solid" disabled={!name.trim()}>
-          Create and open
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -175,10 +136,12 @@ export function SkillsLibrary({ initialSkills }: { initialSkills?: LibraryData |
                 New skill
               </>
             }
+            wide
+            initialFocus="#new-skill-name"
             title="New skill"
-            description="Creates a SKILL.md with frontmatter and a starter outline."
+            description="Answer a few questions and Skill Studio writes the SKILL.md for you."
           >
-            <CreateSkillForm />
+            <CreateSkillWizard />
           </ToolDialog>
           <ToolDialog
             wide
