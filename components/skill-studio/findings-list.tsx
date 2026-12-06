@@ -12,6 +12,8 @@ const SEVERITY: Record<Severity, { label: string; icon: LucideIcon; tone: string
   suggestion: { label: 'Suggestion', icon: Lightbulb, tone: 'text-muted-foreground' },
 };
 
+const SPLIT_RULES = new Set(['skill-length', 'long-document']);
+
 function sourceLine(finding: Finding): string | null {
   if (finding.source !== 'ai') return null;
   return finding.confidence ? `AI review · ${finding.confidence} confidence` : 'AI review';
@@ -22,7 +24,7 @@ interface FindingsListProps {
   onShow: (finding: Finding) => void;
   onApply: (fix: TextFix) => void;
   onDismiss: (finding: Finding) => void;
-  /** Offered on the skill-length warning: moves detail into reference files. */
+  /** Offered on findings that ask to move detail into reference files. */
   split?: { running: boolean; onRun: () => void };
 }
 
@@ -92,7 +94,7 @@ export function FindingsList({ findings, onShow, onApply, onDismiss, split }: Fi
                     {finding.fix.label}
                   </Button>
                 )}
-                {split && finding.rule === 'skill-length' && (
+                {split && SPLIT_RULES.has(finding.rule) && (
                   <Button data-size="sm" data-variant="solid" disabled={split.running} onClick={split.onRun}>
                     <Sparkles aria-hidden="true" className="size-4" />
                     {split.running ? 'Splitting…' : 'Split into reference files'}
