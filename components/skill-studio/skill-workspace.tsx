@@ -19,6 +19,7 @@ import { downloadBlob } from '@/lib/skills/export';
 import { AnalysisPanel } from './analysis-panel';
 import { EditorToolbar } from './editor-toolbar';
 import { MarkdownPreview } from './markdown-preview';
+import { PromptBar } from './prompt-bar';
 import { SelectionAssistant } from './selection-assistant';
 import { SkillEditor } from './skill-editor';
 import type {
@@ -210,14 +211,25 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     if (applyChanges(changes) === 'stale') setNotice(STALE_EDIT_MESSAGE);
   }
 
-  const editorActions: EditorActions = { applyChanges };
+  function insertionRange() {
+    const view = viewRef.current;
+    if (!view) return { from: draft.length, to: draft.length };
+    const { from, to } = view.state.selection.main;
+    const closing = draft.startsWith('---') ? draft.indexOf('\n---', 3) : -1;
+    const frontmatterEnd = closing < 0 ? 0 : closing + 4;
+    return from < frontmatterEnd ? { from: draft.length, to: draft.length } : { from, to };
+  }
+
+  const editorActions: EditorActions = { applyChanges, insertionRange };
 
   function revealRange(from: number, to: number) {
     setMode('edit');
     window.requestAnimationFrame(() => {
       const view = viewRef.current;
       if (!view) return;
-      view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+      // Findings come from the deferred draft, so right after an edit their positions can run past the end.
+      const end = view.state.doc.length;
+      view.dispatch({ selection: { anchor: Math.min(from, end), head: Math.min(to, end) }, scrollIntoView: true });
       if (!window.matchMedia('(pointer: coarse)').matches) view.focus();
       if (window.matchMedia('(max-width: 1279px)').matches) {
         document.getElementById(EDITOR_REGION_ID)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -361,6 +373,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
               viewRef={viewRef}
             />
             {mode === 'preview' && <MarkdownPreview content={deferredDraft} />}
+            {mode === 'edit' && <PromptBar documentText={draft} editor={editorActions} />}
           </div>
           <SelectionAssistant
             selection={selection}

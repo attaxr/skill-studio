@@ -20,7 +20,8 @@ interface Proposal {
 }
 
 const FLOATING_PANEL =
-  'fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] shadow-lg md:inset-x-auto md:bottom-6 md:left-1/2 md:w-[min(42rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-lg md:border';
+  // Sits above the prompt bar.
+  'fixed inset-x-0 bottom-20 z-40 border-y border-border bg-background shadow-lg md:inset-x-auto md:bottom-24 md:left-1/2 md:w-[min(42rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-lg md:border';
 
 interface SelectionAssistantProps {
   selection: TextSelection | null;

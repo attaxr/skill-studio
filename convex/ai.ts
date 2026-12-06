@@ -15,6 +15,8 @@ const MAX_REVIEW_LENGTH = 60_000;
 const MAX_SELECTION_LENGTH = 8_000;
 const DOCUMENT_CONTEXT_LENGTH = 20_000;
 const MAX_FINDINGS = 15;
+const MAX_PROMPT_LENGTH = 2_000;
+const CURSOR_MARK = '<<<INSERT HERE>>>';
 
 const findingSchema = z.object({
   category: z.enum(['clarity', 'instructions', 'redundancy', 'structure', 'style']),
@@ -53,6 +55,40 @@ const ASSIST_PROMPT = [
   'Match the document language and tone. Do not add requirements the author did not state.',
   'Return only the replacement text, with no preface, explanation, quotation marks, or code fence.',
 ].join(' ');
+
+const COMPOSE_PROMPT = [
+  'You write new content into a SKILL.md file. The file contains instructions that an AI agent follows.',
+  `The author marks where the new text goes with ${CURSOR_MARK}, or gives a <selection> that the new text replaces.`,
+  'Follow the author request. Fit the surrounding structure: use heading levels, list style and tone that match the document.',
+  'Write direct instructions in the imperative mood. Do not repeat content the document already has.',
+  'Never change the frontmatter name value. Do not add requirements the author did not ask for.',
+  'Return only the Markdown to insert, with no preface, explanation, or code fence around it.',
+].join(' ');
+
+const ENHANCE_PROMPT = [
+  'You improve a request that an author will send to an AI writer working on a SKILL.md file.',
+  'Rewrite the request so it is clear and specific: say what to write, where it belongs, and what format to use.',
+  'Use the document to fill in concrete details, such as the section it belongs to or terms the skill already uses.',
+  'Keep the author intent. Do not add requirements they did not ask for.',
+  'Return only the rewritten request, in at most four sentences, with no preface or quotation marks.',
+].join(' ');
+
+function stripFence(text: string): string {
+  return text.trim().replace(/^```[\w-]*\n([\s\S]*?)\n```$/, '$1').trim();
+}
+
+function checkPrompt(prompt: string) {
+  if (!prompt.trim()) throw new ConvexError('Write what you want first.');
+  if (prompt.length > MAX_PROMPT_LENGTH) throw new ConvexError(`Keep the request under ${MAX_PROMPT_LENGTH} characters.`);
+}
+
+/** The document around the insertion point, trimmed to the context budget. */
+function documentWithCursor(document: string, from: number, to: number): string {
+  const marked = from === to ? `${document.slice(0, from)}${CURSOR_MARK}${document.slice(to)}` : document;
+  if (marked.length <= DOCUMENT_CONTEXT_LENGTH) return marked;
+  const half = DOCUMENT_CONTEXT_LENGTH / 2;
+  return marked.slice(Math.max(0, from - half), from + half);
+}
 
 async function defaultProvider(ctx: ActionCtx): Promise<Doc<'aiProviders'>> {
   const provider = await ctx.runQuery(internal.aiProviders.readDefaultProvider, {});
@@ -166,8 +202,48 @@ export const assist = action({
         '</selection>',
       ].join('\n'),
     );
-    const replacement = text.trim().replace(/^```[\w-]*\n([\s\S]*?)\n```$/, '$1').trim();
+    const replacement = stripFence(text);
     if (!replacement) throw new ConvexError('The AI edit came back empty. Try again.');
     return { replacement, provider: provider.label };
+  },
+});
+
+export const compose = action({
+  args: { prompt: v.string(), document: v.string(), from: v.number(), to: v.number() },
+  handler: async (ctx, { prompt, document, from, to }) => {
+    checkPrompt(prompt);
+    const selection = document.slice(from, to);
+    if (selection.length > MAX_SELECTION_LENGTH) throw new ConvexError('The selection is too long. Select a smaller passage.');
+    const provider = await defaultProvider(ctx);
+    const text = await complete(
+      provider,
+      COMPOSE_PROMPT,
+      [
+        `Request: ${prompt.trim()}`,
+        '<document>',
+        documentWithCursor(document, from, to),
+        '</document>',
+        ...(selection ? ['<selection>', selection, '</selection>'] : []),
+      ].join('\n'),
+    );
+    const insert = stripFence(text).replace(CURSOR_MARK, '');
+    if (!insert) throw new ConvexError('The AI came back with nothing to add. Try rewording the request.');
+    return { insert, provider: provider.label };
+  },
+});
+
+export const enhancePrompt = action({
+  args: { prompt: v.string(), document: v.string() },
+  handler: async (ctx, { prompt, document }) => {
+    checkPrompt(prompt);
+    const provider = await defaultProvider(ctx);
+    const text = await complete(
+      provider,
+      ENHANCE_PROMPT,
+      [`Request: ${prompt.trim()}`, '<document>', document.slice(0, DOCUMENT_CONTEXT_LENGTH), '</document>'].join('\n'),
+    );
+    const enhanced = text.trim().replace(/^["“]|["”]$/g, '').trim();
+    if (!enhanced) throw new ConvexError('The AI could not improve that request. Try again.');
+    return { prompt: enhanced, provider: provider.label };
   },
 });

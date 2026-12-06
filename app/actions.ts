@@ -42,3 +42,24 @@ export async function assistSelection(input: {
     return failure(error);
   }
 }
+
+export async function composeIntoSkill(input: {
+  prompt: string;
+  document: string;
+  from: number;
+  to: number;
+}): Promise<ActionResult<{ insert: string; provider: string }>> {
+  try {
+    return { ok: true, data: await fetchAction(api.ai.compose, input) };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export async function enhancePrompt(input: { prompt: string; document: string }): Promise<ActionResult<{ prompt: string; provider: string }>> {
+  try {
+    return { ok: true, data: await fetchAction(api.ai.enhancePrompt, input) };
+  } catch (error) {
+    return failure(error);
+  }
+}

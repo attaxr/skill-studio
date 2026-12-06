@@ -22,6 +22,8 @@ import { errorMessage, useSkillLibrary, useSkillMutations } from '@/lib/hooks/us
 import type { LibraryData } from '@/lib/hooks/use-skills';
 import { CategoryManager } from './category-manager';
 import { ExportPanel } from './export-panel';
+import { AnalyseAllButton, type SkillHealth } from './analyse-all-button';
+import { FixAllButton } from './fix-all-button';
 import { GithubLogo } from './github-logo';
 import { ImportPanel } from './import-panel';
 import { SkillsTable } from './skills-table';
@@ -130,6 +132,7 @@ export function SkillsLibrary({ initialSkills }: { initialSkills?: LibraryData |
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState(ALL_CATEGORIES);
   const [error, setError] = useState<string | null>(null);
+  const [health, setHealth] = useState<Map<string, SkillHealth> | null>(null);
 
   const needle = query.trim().toLowerCase();
   const isFiltered = needle !== '' || categoryFilter !== ALL_CATEGORIES;
@@ -257,6 +260,8 @@ export function SkillsLibrary({ initialSkills }: { initialSkills?: LibraryData |
               onValueChange={setCategoryFilter}
               className="sm:w-52"
             />
+            <AnalyseAllButton skillIds={visibleSkills.map((skill) => skill.id)} onResults={setHealth} />
+            <FixAllButton skillIds={visibleSkills.map((skill) => skill.id)} onFixed={() => setHealth(null)} />
           </div>
         )}
 
@@ -280,7 +285,7 @@ export function SkillsLibrary({ initialSkills }: { initialSkills?: LibraryData |
             </Button>
           </div>
         )}
-        {visibleSkills.length > 0 && <SkillsTable skills={visibleSkills} categories={categoryOptions} onError={setError} />}
+        {visibleSkills.length > 0 && <SkillsTable skills={visibleSkills} categories={categoryOptions} health={health} onError={setError} />}
       </section>
     </main>
   );

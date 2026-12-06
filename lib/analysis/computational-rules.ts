@@ -211,6 +211,14 @@ const UNCOUNTABLE = new Set(['data', 'news', 'series', 'species', 'information',
 const SINGULAR_SUBJECT = /\b(this|that|each|every|one|a|an)\s+([a-z]+)\s+(are|were|have|do)\b/gi;
 const PLURAL_SUBJECT = /\b(these|those|several|many|both|two|three|four|five|multiple)\s+([a-z]+s)\s+(is|was|has|does)\b/gi;
 
+// After a preposition the noun phrase is an object ("findings on one endpoint are"); after an auxiliary it is a question ("would a reviewer do").
+const NOT_SUBJECT_BEFORE = new Set(['on', 'in', 'of', 'for', 'at', 'to', 'from', 'with', 'by', 'per', 'across', 'about', 'into', 'than', 'would', 'could', 'should', 'will', 'can', 'may', 'might', 'must', 'does', 'did', 'do', 'is', 'are', 'was', 'were', 'has', 'have']);
+
+function startsSubject(text: string, index: number): boolean {
+  const previous = /([A-Za-z]+)[ 	]*$/.exec(text.slice(Math.max(0, index - 24), index))?.[1];
+  return !previous || !NOT_SUBJECT_BEFORE.has(previous.toLowerCase());
+}
+
 /** Determiner-driven subject–verb agreement: the determiner fixes the subject's number. */
 function agreementFindings(model: DocumentModel): Finding[] {
   const findings: Finding[] = [];
@@ -236,12 +244,14 @@ function agreementFindings(model: DocumentModel): Finding[] {
   };
 
   for (const match of model.masked.matchAll(SINGULAR_SUBJECT)) {
+    if (!startsSubject(model.masked, match.index ?? 0)) continue;
     const noun = match[2].toLowerCase();
     if (noun.endsWith('s') && !UNCOUNTABLE.has(noun)) continue;
     if (['of', 'or', 'and', 'way', 'time'].includes(noun)) continue;
     add(match, PLURAL_TO_SINGULAR[match[3].toLowerCase()]);
   }
   for (const match of model.masked.matchAll(PLURAL_SUBJECT)) {
+    if (!startsSubject(model.masked, match.index ?? 0)) continue;
     if (UNCOUNTABLE.has(match[2].toLowerCase()) || match[2].toLowerCase().endsWith('ss')) continue;
     add(match, SINGULAR_TO_PLURAL[match[3].toLowerCase()]);
   }

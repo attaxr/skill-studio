@@ -20,6 +20,8 @@ export type ApplyStatus = 'applied' | 'stale' | 'empty';
 
 export interface EditorActions {
   applyChanges(changes: TextChange[]): ApplyStatus;
+  /** Where new text goes: the selection, the cursor, or the end when the cursor sits in the frontmatter. */
+  insertionRange(): { from: number; to: number };
 }
 
 export interface SectionActions {
