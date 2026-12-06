@@ -1,0 +1,13 @@
+# Keep LF everywhere, whatever core.autocrlf is set to, so files written by
+# Prettier and Convex codegen don't show up as changed on Windows.
+* text=auto eol=lf
+
+# Images and fonts are binary: never touch their line endings or diff them.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
