@@ -298,6 +298,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
         document: draft,
         from,
         to,
+        rule: finding.rule,
         title: finding.title,
         explanation: finding.explanation,
         suggestion: finding.suggestion,

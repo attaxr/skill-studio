@@ -1,25 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { passageAround } from './passage';
 
+const passage = (text: string, word: string) => {
+  const from = text.indexOf(word);
+  const range = passageAround(text, from, from + word.length);
+  return text.slice(range.from, range.to);
+};
+
 describe('passageAround', () => {
-  it('expands a word to its whole line', () => {
-    const text = '# Steps\n\nIt is run first. Then check.\nNext line.';
-    const from = text.indexOf('It');
-    expect(text.slice(...Object.values(passageAround(text, from, from + 2)) as [number, number])).toBe('It is run first. Then check.');
+  it('takes the sentence on a single line', () => {
+    expect(passage('# Steps\n\nRun the scan. It is run first. Then check.\nNext line.', 'It is')).toBe('It is run first.');
   });
 
-  it('keeps list markers out of the leading whitespace trim only', () => {
-    const text = 'a\n  - It works.\n';
-    const from = text.indexOf('It');
-    const range = passageAround(text, from, from + 2);
-    expect(text.slice(range.from, range.to)).toBe('- It works.');
+  it('follows a sentence that is hard-wrapped across lines', () => {
+    const text = 'Intro line.\n\nThe scan is slow. It is an evidence-gated option, never a\ndefault step: a live host, an open\nport. Next sentence here.\n';
+    expect(passage(text, 'It is')).toBe('It is an evidence-gated option, never a\ndefault step: a live host, an open\nport.');
   });
 
-  it('narrows a very long line to the sentence', () => {
-    const filler = 'Word '.repeat(300);
-    const text = `${filler}end. It is vague here. ${filler}end.`;
-    const from = text.indexOf('It is');
-    const range = passageAround(text, from, from + 2);
-    expect(text.slice(range.from, range.to)).toBe('It is vague here.');
+  it('stops at the list item and keeps its marker when the item is one sentence', () => {
+    expect(passage('a\n  - It works\n  - Next item.\n', 'It')).toBe('- It works');
+  });
+
+  it('does not run into a heading or blank line', () => {
+    expect(passage('# Title\nIt is here\n\nOther text.', 'It')).toBe('It is here');
+  });
+
+  it('falls back to the flagged range when the sentence is huge', () => {
+    const text = `It ${'word '.repeat(400)}end.`;
+    expect(passage(text, 'It')).toBe('It');
   });
 });

@@ -10,6 +10,7 @@ import { SKILL_SPEC_RULES } from '../lib/ai/skill-spec';
 import { aiFindingKey } from '../lib/analysis/keys';
 import { readFrontmatterValue } from '../lib/skills/model';
 import { parseSplit } from '../lib/skills/split';
+import { checkRewrite, removeDashes } from '../lib/ai/rewrite-check';
 
 const REQUEST_TIMEOUT_MS = 55_000;
 const ANTHROPIC_VERSION = '2023-06-01';
@@ -21,6 +22,7 @@ const MAX_FINDINGS = 15;
 const MAX_PROMPT_LENGTH = 2_000;
 const CURSOR_MARK = '<<<INSERT HERE>>>';
 const SPLIT_OUTPUT_TOKENS = 32_000;
+const MAX_REWRITE_REVISIONS = 2;
 const SPLIT_TIMEOUT_MS = 300_000;
 
 const findingSchema = z.object({
@@ -305,6 +307,7 @@ const SUGGEST_FIX_PROMPT = [
   'Rewrite only the marked passage so the issue is resolved. Use the rest of the document to resolve references, like what "it" or "this" means.',
   'Keep the meaning and every instruction and constraint. Keep Markdown syntax such as list markers, identifiers, commands, paths, code and links.',
   'Never change the frontmatter name value. Do not add requirements the author did not state. Change as little as possible.',
+  'Write plain, direct English: no em or en dashes, no filler or stock phrases, no hedging.',
   'Return only the replacement for the marked passage, with no markers, preface, explanation, quotation marks or code fence.',
 ].join(' ') + '\n\n' + SKILL_SPEC_RULES;
 
@@ -313,30 +316,49 @@ export const suggestFix = action({
     document: v.string(),
     from: v.number(),
     to: v.number(),
+    rule: v.string(),
     title: v.string(),
     explanation: v.string(),
     suggestion: v.string(),
   },
-  handler: async (ctx, { document, from, to, title, explanation, suggestion }) => {
+  handler: async (ctx, { document, from, to, rule, title, explanation, suggestion }) => {
     const passage = document.slice(from, to);
     if (!passage.trim()) throw new ConvexError('There is no text to fix here.');
     if (passage.length > MAX_SELECTION_LENGTH) throw new ConvexError('The passage is too long to fix at once.');
     if (document.length > MAX_REVIEW_LENGTH) throw new ConvexError('This skill is too long for one AI request.');
     const provider = await defaultProvider(ctx);
-    const text = await complete(
-      provider,
-      SUGGEST_FIX_PROMPT,
-      [
-        `Issue: ${title}`,
-        `Why it matters: ${explanation}`,
-        `How to fix it: ${suggestion}`,
-        '<document>',
-        `${document.slice(0, from)}${PASSAGE_START}${passage}${PASSAGE_END}${document.slice(to)}`,
-        '</document>',
-      ].join('\n'),
-    );
-    const insert = stripFence(text).replace(PASSAGE_START, '').replace(PASSAGE_END, '');
+    const request = [
+      `Issue: ${title}`,
+      `Why it matters: ${explanation}`,
+      `How to fix it: ${suggestion}`,
+      '<document>',
+      `${document.slice(0, from)}${PASSAGE_START}${passage}${PASSAGE_END}${document.slice(to)}`,
+      '</document>',
+    ];
+
+    let insert = '';
+    let problems: string[] = [];
+    // Our own grammar and style rules check each draft; their findings go back to the model to revise.
+    for (let attempt = 0; attempt <= MAX_REWRITE_REVISIONS; attempt++) {
+      const feedback = attempt === 0
+        ? []
+        : [
+            '<previous_rewrite>',
+            insert,
+            '</previous_rewrite>',
+            'The style checker found these problems in your previous rewrite. Fix all of them:',
+            ...problems.map((problem) => `- ${problem}`),
+          ];
+      const text = await complete(provider, SUGGEST_FIX_PROMPT, [...request, ...feedback].join('\n'));
+      const draft = stripFence(text).replace(PASSAGE_START, '').replace(PASSAGE_END, '');
+      if (!draft.trim()) break;
+      insert = draft;
+      problems = checkRewrite(document, from, to, insert, rule);
+      if (problems.length === 0) break;
+    }
+
     if (!insert.trim()) throw new ConvexError('The AI came back with no rewrite. Try again.');
+    if (/[—–]/.test(insert) && !/[—–]/.test(passage)) insert = removeDashes(insert);
     if (insert === passage) throw new ConvexError('The AI found nothing to change in this passage.');
     return { insert, provider: provider.label };
   },
