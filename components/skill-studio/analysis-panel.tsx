@@ -76,7 +76,7 @@ export function AnalysisPanel({
     subjective: findings.filter((finding) => finding.kind === 'subjective').length,
   };
   const visible = kindFilter === 'all' ? findings : findings.filter((finding) => finding.kind === kindFilter);
-  const fixes = findings.flatMap((finding) => (finding.fix ? [finding.fix] : []));
+  const fixes = findings.flatMap((finding) => finding.fixes ?? (finding.fix ? [finding.fix] : []));
 
   return (
     <aside
@@ -131,7 +131,7 @@ export function AnalysisPanel({
             )}
           </div>
 
-          <FindingsList findings={visible} onShow={onShow} onApply={(fix) => onApplyFixes([fix])} onDismiss={onDismiss} split={split} suggest={suggest} />
+          <FindingsList findings={visible} onShow={onShow} onApply={onApplyFixes} onDismiss={onDismiss} split={split} suggest={suggest} />
 
           {dismissedCount > 0 && (
             <Button data-size="sm" data-variant="ghost" className="self-start" onClick={onRestore}>

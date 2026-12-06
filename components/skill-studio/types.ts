@@ -1,4 +1,4 @@
-import type { Severity } from '@/lib/analysis';
+import type { Finding, Severity } from '@/lib/analysis';
 import type { TextChange } from '@/lib/editing/changes';
 
 export type EditorMode = 'edit' | 'preview';
@@ -13,7 +13,7 @@ export interface EditorHighlight {
   from: number;
   to: number;
   severity: Severity;
-  title: string;
+  finding: Finding;
 }
 
 export type ApplyStatus = 'applied' | 'stale' | 'empty';

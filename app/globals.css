@@ -164,6 +164,14 @@
   text-decoration-color: color-mix(in oklch, var(--destructive) 75%, transparent);
 }
 
+.skill-editor .cm-tooltip-hover {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 0.5rem);
+  background: var(--popover, var(--background));
+  color: var(--popover-foreground, var(--foreground));
+  box-shadow: 0 8px 24px -8px color-mix(in oklch, var(--foreground) 25%, transparent);
+}
+
 @media (max-width: 767px) {
   .skill-editor .cm-gutters {
     display: none;

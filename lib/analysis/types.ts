@@ -36,6 +36,8 @@ export interface Finding {
   to?: number;
   excerpt?: string;
   fix?: TextFix;
+  /** One change per place, applied together, for findings that count something across the skill. */
+  fixes?: TextFix[];
   kind?: FindingKind;
   confidence?: Confidence;
   source?: FindingSource;

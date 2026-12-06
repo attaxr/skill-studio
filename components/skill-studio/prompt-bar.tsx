@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   ChevronDown,
@@ -43,16 +43,26 @@ function padForCursor(document: string, at: number, block: string): string {
 interface PromptBarProps {
   documentText: string;
   editor: EditorActions;
+  hasSelection: boolean;
+  /** Bumped to open the bar and put the cursor in it. */
+  focusRequest: number;
 }
 
-export function PromptBar({ documentText, editor }: PromptBarProps) {
+export function PromptBar({ documentText, editor, hasSelection, focusRequest }: PromptBarProps) {
   const [prompt, setPrompt] = useState("");
   const [beforeEnhance, setBeforeEnhance] = useState<string | null>(null);
   const [busy, setBusy] = useState<"enhance" | "write" | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const hasPrompt = prompt.trim() !== "";
+
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    setOpen(true);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [focusRequest]);
 
   async function enhance() {
     if (!hasPrompt || busy) return;
@@ -159,6 +169,7 @@ export function PromptBar({ documentText, editor }: PromptBarProps) {
           className="flex items-end gap-1.5"
         >
           <Textarea
+            ref={inputRef}
             aria-label="Ask AI to write into the skill"
             value={prompt}
             onValueChange={(value) => {
@@ -170,7 +181,11 @@ export function PromptBar({ documentText, editor }: PromptBarProps) {
             onSubmit={() => void write()}
             rows={1}
             disabled={busy !== null}
-            placeholder="Describe what to add, like “a section on handling rate limits”"
+            placeholder={
+              hasSelection
+                ? "Describe how to rewrite the selected text"
+                : "Describe what to add, like “a section on handling rate limits”"
+            }
             className="max-h-40 min-h-8 flex-1 resize-none border-0 bg-transparent px-1.5 py-1 shadow-none focus-visible:outline-none"
           />
           {beforeEnhance !== null && (
