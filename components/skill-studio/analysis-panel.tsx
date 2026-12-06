@@ -81,10 +81,13 @@ export function AnalysisPanel({
   return (
     <aside
       aria-label="Skill analysis"
-      className="flex min-w-0 flex-col border-t border-border bg-card/40 xl:sticky xl:top-12 xl:h-[calc(100dvh-3rem)] xl:overflow-y-auto xl:border-t-0 xl:border-l"
+      className="flex h-full min-w-0 flex-col overflow-x-hidden overflow-y-auto bg-card/40 [scrollbar-width:thin]"
     >
       <Tabs value={tab} onValueChange={(next) => next && setTab(next as Tab)} className="flex flex-col">
-        <TabsList aria-label="Analysis" className="sticky top-0 z-10 flex gap-1 bg-background px-3 md:px-4">
+        <TabsList
+          aria-label="Analysis"
+          className="sticky top-0 z-10 flex overflow-x-auto bg-background px-1 [scrollbar-width:none] *:data-[slot=tabs-tab]:flex-1 *:data-[slot=tabs-tab]:justify-center *:data-[slot=tabs-tab]:px-1"
+        >
           <TabsTab value="issues">
             Issues
             <CountBadge active={tab === 'issues'}>{findings.length}</CountBadge>
@@ -158,7 +161,7 @@ function CountBadge({ children, active }: { children: number; active: boolean })
     <span
       data-slot="badge"
       className={cn(
-        'ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums',
+        'ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums',
         active ? 'bg-primary text-primary-foreground' : 'bg-foreground/10 text-foreground',
       )}
     >

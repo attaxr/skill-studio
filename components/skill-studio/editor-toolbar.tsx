@@ -35,7 +35,7 @@ export function EditorToolbar({
   const hasIssues = issueCount > 0;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-1.5 md:px-4">
+    <div className="z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-1.5 md:px-4 sticky top-0">
       <SegmentedControl
         aria-label="View"
         value={mode}

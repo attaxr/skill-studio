@@ -69,6 +69,7 @@ const COMPOSE_PROMPT = [
   'Follow the author request. Fit the surrounding structure: use heading levels, list style and tone that match the document.',
   'Write direct instructions in the imperative mood. Do not repeat content the document already has.',
   'Never change the frontmatter name value. Do not add requirements the author did not ask for.',
+  'Write plain, direct English: no em or en dashes, no filler or stock phrases, no hedging.',
   'Return only the Markdown to insert, with no preface, explanation, or code fence around it.',
 ].join(' ') + '\n\n' + SKILL_SPEC_RULES;
 
@@ -220,6 +221,39 @@ export const assist = action({
   },
 });
 
+/**
+ * Asks the model for text, then runs our own grammar and style rules over it. Their findings go back
+ * to the model, which revises up to MAX_REWRITE_REVISIONS times. A dash it keeps is swapped for a comma.
+ */
+async function writeChecked(
+  provider: Doc<'aiProviders'>,
+  system: string,
+  request: string[],
+  clean: (text: string) => string,
+  check: (text: string) => string[],
+  allowDashes = false,
+): Promise<string> {
+  let text = '';
+  let problems: string[] = [];
+  for (let attempt = 0; attempt <= MAX_REWRITE_REVISIONS; attempt++) {
+    const feedback = attempt === 0
+      ? []
+      : [
+          '<previous_answer>',
+          text,
+          '</previous_answer>',
+          'The style checker found these problems in your previous answer. Fix all of them and reply in the same format:',
+          ...problems.map((problem) => `- ${problem}`),
+        ];
+    const draft = clean(await complete(provider, system, [...request, ...feedback].join('\n')));
+    if (!draft.trim()) break;
+    text = draft;
+    problems = check(text);
+    if (problems.length === 0) break;
+  }
+  return !allowDashes && /[—–]/.test(text) ? removeDashes(text) : text;
+}
+
 export const compose = action({
   args: { prompt: v.string(), document: v.string(), from: v.number(), to: v.number() },
   handler: async (ctx, { prompt, document, from, to }) => {
@@ -227,7 +261,7 @@ export const compose = action({
     const selection = document.slice(from, to);
     if (selection.length > MAX_SELECTION_LENGTH) throw new ConvexError('The selection is too long. Select a smaller passage.');
     const provider = await defaultProvider(ctx);
-    const text = await complete(
+    const insert = await writeChecked(
       provider,
       COMPOSE_PROMPT,
       [
@@ -236,9 +270,11 @@ export const compose = action({
         documentWithCursor(document, from, to),
         '</document>',
         ...(selection ? ['<selection>', selection, '</selection>'] : []),
-      ].join('\n'),
+      ],
+      (text) => stripFence(text).replace(CURSOR_MARK, ''),
+      (text) => checkRewrite(document, from, to, text, ''),
+      /[—–]/.test(selection),
     );
-    const insert = stripFence(text).replace(CURSOR_MARK, '');
     if (!insert) throw new ConvexError('The AI came back with nothing to add. Try rewording the request.');
     return { insert, provider: provider.label };
   },
@@ -336,29 +372,15 @@ export const suggestFix = action({
       '</document>',
     ];
 
-    let insert = '';
-    let problems: string[] = [];
-    // Our own grammar and style rules check each draft; their findings go back to the model to revise.
-    for (let attempt = 0; attempt <= MAX_REWRITE_REVISIONS; attempt++) {
-      const feedback = attempt === 0
-        ? []
-        : [
-            '<previous_rewrite>',
-            insert,
-            '</previous_rewrite>',
-            'The style checker found these problems in your previous rewrite. Fix all of them:',
-            ...problems.map((problem) => `- ${problem}`),
-          ];
-      const text = await complete(provider, SUGGEST_FIX_PROMPT, [...request, ...feedback].join('\n'));
-      const draft = stripFence(text).replace(PASSAGE_START, '').replace(PASSAGE_END, '');
-      if (!draft.trim()) break;
-      insert = draft;
-      problems = checkRewrite(document, from, to, insert, rule);
-      if (problems.length === 0) break;
-    }
-
+    const insert = await writeChecked(
+      provider,
+      SUGGEST_FIX_PROMPT,
+      request,
+      (text) => stripFence(text).replace(PASSAGE_START, '').replace(PASSAGE_END, ''),
+      (text) => checkRewrite(document, from, to, text, rule),
+      /[—–]/.test(passage),
+    );
     if (!insert.trim()) throw new ConvexError('The AI came back with no rewrite. Try again.');
-    if (/[—–]/.test(insert) && !/[—–]/.test(passage)) insert = removeDashes(insert);
     if (insert === passage) throw new ConvexError('The AI found nothing to change in this passage.');
     return { insert, provider: provider.label };
   },
