@@ -12,6 +12,11 @@
 
 Skill Studio is an editor for agent skills. It checks each skill with fast, rule-based language analysis and an optional AI review that runs through your own provider. When the skills are ready, you export them to a folder, ready to copy into a project.
 
+> [!NOTE]
+> **A word of honesty before you go further.** I didn't build this to be a public project. I vibe coded it with Claude Opus 5.5 because I wanted a tool to help me write and improve the skills for my hackbot, and I wanted it working quickly.
+>
+> That means the code is probably not clean. The goal was to have something up and running, not something polished: expect rough edges, uneven structure, and parts that would look different if I'd written them by hand with more time. It does the job I need it for, and I'm sharing it as it is. Use it, fork it, or learn from it, but don't treat it as an example of how to build an app like this.
+
 ![The Skill Studio editor with problems underlined in the text and the Issues list beside it](docs/screenshots/editor.png)
 
 ## Features
