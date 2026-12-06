@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: 'Skill Studio',
   description:
     'Write and check SKILL.md files for AI agents. Frontmatter, clarity, structure, grammar, and knowledge overlap are scored as you type.',
+  icons: { icon: '/icon.svg' },
 };
 
 export const viewport: Viewport = {
