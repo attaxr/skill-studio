@@ -10,6 +10,7 @@ const DEFAULT_DESCRIPTION = 'Describe what this skill does and when an agent sho
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MIN_DESCRIPTION_LENGTH = 40;
+const MAX_COMPATIBILITY_LENGTH = 500;
 
 interface FieldLine {
   from: number;
@@ -188,17 +189,32 @@ export function analyzeFrontmatter(model: DocumentModel): Finding[] {
       }),
     );
   } else if (!NAME_PATTERN.test(name) || name.length > MAX_NAME_LENGTH) {
-    const slug = toSkillId(name);
+    const slug = toSkillId(name).slice(0, MAX_NAME_LENGTH);
     findings.push(
       makeFinding({
         category: 'frontmatter',
         rule: 'fm-name-format',
-        severity: 'suggestion',
-        title: 'Name is not in identifier form',
+        severity: 'warning',
+        title: name.length > MAX_NAME_LENGTH ? `Name is longer than ${MAX_NAME_LENGTH} characters` : 'Name is not in identifier form',
         explanation: `Use lowercase letters, numbers, and single hyphens, up to ${MAX_NAME_LENGTH} characters.`,
         suggestion: slug
           ? `Some agents only load names like “${slug}”. Rename it yourself if you need that; Skill Studio never renames a skill for you.`
           : 'Choose a shorter, lowercase, hyphenated name.',
+        from: nameField?.from ?? firstLine.start,
+        to: nameField?.to ?? firstLine.end,
+      }),
+    );
+  }
+
+  if (typeof name === 'string' && NAME_PATTERN.test(name) && folderName && name !== folderName) {
+    findings.push(
+      makeFinding({
+        category: 'frontmatter',
+        rule: 'fm-name-folder',
+        severity: 'warning',
+        title: `Name does not match the folder “${folderName}”`,
+        explanation: 'The Agent Skills specification expects name to match the skill’s folder. Most agents still load it, but some match skills by folder.',
+        suggestion: 'Rename the folder or the name yourself if an agent needs them to match. Skill Studio never renames a skill for you.',
         from: nameField?.from ?? firstLine.start,
         to: nameField?.to ?? firstLine.end,
       }),
@@ -269,15 +285,15 @@ export function analyzeFrontmatter(model: DocumentModel): Finding[] {
   }
 
   const tools = data['allowed-tools'];
-  if (tools !== undefined && typeof tools !== 'string' && !Array.isArray(tools)) {
+  if (tools !== undefined && typeof tools !== 'string') {
     findings.push(
       makeFinding({
         category: 'frontmatter',
         rule: 'fm-type',
-        severity: 'error',
-        title: 'allowed-tools must be text or a list',
-        explanation: 'Tool permissions are written as a comma-separated string or a YAML list.',
-        suggestion: 'Use allowed-tools: Read, Grep.',
+        severity: 'warning',
+        title: 'allowed-tools should be one line of text',
+        explanation: 'The specification defines allowed-tools as a space-separated string. Some agents ignore a list.',
+        suggestion: 'Use allowed-tools: Bash(git:*) Read.',
         from: fields.get('allowed-tools')?.from ?? firstLine.start,
         to: fields.get('allowed-tools')?.to ?? firstLine.end,
       }),
@@ -296,6 +312,48 @@ export function analyzeFrontmatter(model: DocumentModel): Finding[] {
         suggestion: 'Nest custom values under metadata with key: value lines.',
         from: fields.get('metadata')?.from ?? firstLine.start,
         to: fields.get('metadata')?.to ?? firstLine.end,
+      }),
+    );
+  }
+
+  if (isRecord(metadata) && Object.values(metadata).some((value) => typeof value !== 'string')) {
+    findings.push(
+      makeFinding({
+        category: 'frontmatter',
+        rule: 'fm-metadata-values',
+        severity: 'warning',
+        title: 'metadata values should be text',
+        explanation: 'The specification defines metadata as string keys and string values. A value like 1.0 is read as a number.',
+        suggestion: 'Quote each value, for example version: "1.0".',
+        from: fields.get('metadata')?.from ?? firstLine.start,
+        to: fields.get('metadata')?.to ?? firstLine.end,
+      }),
+    );
+  }
+
+  for (const [key, limit] of [['license', undefined], ['compatibility', MAX_COMPATIBILITY_LENGTH]] as const) {
+    const value = data[key];
+    if (value === undefined) continue;
+    const field = fields.get(key);
+    const problem =
+      typeof value !== 'string' || value.trim() === ''
+        ? { title: `${key} should be non-empty text`, suggestion: `Write ${key} as one line of text, or remove it.` }
+        : limit !== undefined && value.length > limit
+          ? { title: `${key} is longer than ${limit} characters`, suggestion: 'Keep it to the environment requirements, like the tools or network access the skill needs.' }
+          : null;
+    if (!problem) continue;
+    findings.push(
+      makeFinding({
+        category: 'frontmatter',
+        rule: `fm-${key}`,
+        severity: 'warning',
+        title: problem.title,
+        explanation: key === 'compatibility'
+          ? 'compatibility lists environment requirements. Most skills do not need it.'
+          : 'license names the license or a bundled license file.',
+        suggestion: problem.suggestion,
+        from: field?.from ?? firstLine.start,
+        to: field?.to ?? firstLine.end,
       }),
     );
   }

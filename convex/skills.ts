@@ -1,8 +1,9 @@
 import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
-import { mutation, query, type MutationCtx } from './_generated/server';
+import { mutation, query, type MutationCtx, type QueryCtx } from './_generated/server';
 import { buildSkillTemplate, deriveSkillName, readFrontmatterValue, toSkillId } from '../lib/skills/model';
 import { SAMPLE_SKILLS } from '../lib/skills/samples';
+import { checkFilePath, MAX_FILE_CHARS, MAX_FILES_PER_SKILL, type SkillFile } from '../lib/skills/files';
 
 const MAX_CONTENT_LENGTH = 200_000;
 const MAX_NAME_LENGTH = 100;
@@ -176,6 +177,12 @@ export const remove = mutation({
       .collect()) {
       await ctx.db.delete(recommendation._id);
     }
+    for (const file of await ctx.db
+      .query('skillFiles')
+      .withIndex('by_skill', (q) => q.eq('skillId', id))
+      .collect()) {
+      await ctx.db.delete(file._id);
+    }
     await ctx.db.delete(id);
   },
 });
@@ -226,13 +233,16 @@ export const exportAll = query({
     const categoryNames = new Map(
       (await ctx.db.query('categories').collect()).map((category) => [category._id, category.name]),
     );
-    return skills.map((skill) => ({
-      slug: skill.slug,
-      name: skill.name,
-      content: skill.content,
-      categoryName: skill.categoryId ? (categoryNames.get(skill.categoryId) ?? null) : null,
-      updatedAt: new Date(skill.updatedAt).toISOString(),
-    }));
+    return Promise.all(
+      skills.map(async (skill) => ({
+        slug: skill.slug,
+        name: skill.name,
+        content: skill.content,
+        categoryName: skill.categoryId ? (categoryNames.get(skill.categoryId) ?? null) : null,
+        updatedAt: new Date(skill.updatedAt).toISOString(),
+        files: await filesOf(ctx, skill._id),
+      })),
+    );
   },
 });
 
@@ -243,6 +253,52 @@ export const getBySlug = query({
       .query('skills')
       .withIndex('by_slug', (q) => q.eq('slug', slug))
       .first();
-    return skill ? { slug: skill.slug, name: skill.name, content: skill.content } : null;
+    return skill ? { slug: skill.slug, name: skill.name, content: skill.content, files: await filesOf(ctx, skill._id) } : null;
+  },
+});
+
+async function filesOf(ctx: QueryCtx, skillId: Id<'skills'>): Promise<SkillFile[]> {
+  const rows = await ctx.db
+    .query('skillFiles')
+    .withIndex('by_skill', (q) => q.eq('skillId', skillId))
+    .collect();
+  return rows.map((row) => ({ path: row.path, content: row.content })).sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export const files = query({
+  args: { skillId: v.id('skills') },
+  handler: async (ctx, { skillId }) => filesOf(ctx, skillId),
+});
+
+/** Creates or replaces each file. Paths must sit under references/, scripts/ or assets/. */
+export const saveFiles = mutation({
+  args: { skillId: v.id('skills'), files: v.array(v.object({ path: v.string(), content: v.string() })) },
+  handler: async (ctx, { skillId, files: incoming }) => {
+    if (!(await ctx.db.get(skillId))) throw new ConvexError('Skill not found.');
+    const now = Date.now();
+    for (const file of incoming) {
+      const checked = checkFilePath(file.path);
+      if (!checked.ok) throw new ConvexError(`${file.path}: ${checked.message}`);
+      if (file.content.length > MAX_FILE_CHARS) throw new ConvexError(`${checked.path} is too large.`);
+      const existing = await ctx.db
+        .query('skillFiles')
+        .withIndex('by_skill_path', (q) => q.eq('skillId', skillId).eq('path', checked.path))
+        .unique();
+      if (existing) await ctx.db.patch(existing._id, { content: file.content, updatedAt: now });
+      else await ctx.db.insert('skillFiles', { skillId, path: checked.path, content: file.content, updatedAt: now });
+    }
+    const count = (await ctx.db.query('skillFiles').withIndex('by_skill', (q) => q.eq('skillId', skillId)).collect()).length;
+    if (count > MAX_FILES_PER_SKILL) throw new ConvexError(`A skill can have up to ${MAX_FILES_PER_SKILL} files.`);
+  },
+});
+
+export const removeFile = mutation({
+  args: { skillId: v.id('skills'), path: v.string() },
+  handler: async (ctx, { skillId, path }) => {
+    const existing = await ctx.db
+      .query('skillFiles')
+      .withIndex('by_skill_path', (q) => q.eq('skillId', skillId).eq('path', path))
+      .unique();
+    if (existing) await ctx.db.delete(existing._id);
   },
 });

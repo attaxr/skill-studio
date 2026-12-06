@@ -1,12 +1,24 @@
 'use client';
 
 import { useState, type SubmitEvent } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff } from 'lucide-react';
+import { useAction } from 'convex/react';
+import {
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteEmpty,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+  AutocompleteStatus,
+  AutocompleteTrigger,
+} from '@ui-sdk/react/autocomplete';
 import { Button } from '@ui-sdk/react/button';
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/react/password-input';
 import { ChoiceSelect } from '@/components/ui/choice-select';
+import { api } from '@/convex/_generated/api';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
   API_KEY_MAX_LENGTH,
@@ -64,6 +76,31 @@ export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFor
   const isEditing = Boolean(initial.id);
   const preset = PROVIDER_PRESETS[draft.kind];
   const isCustom = preset.group === 'custom';
+
+  const listModels = useAction(api.aiProviders.listModels);
+  const [models, setModels] = useState<{ key: string; ids: string[] } | null>(null);
+  const [modelsStatus, setModelsStatus] = useState<{ loading: boolean; error: string | null }>({ loading: false, error: null });
+  // The list depends on where it comes from and which key reads it.
+  const modelsKey = `${draft.kind}|${draft.baseUrl.trim()}|${draft.apiKey.trim()}`;
+  const modelIds = models?.key === modelsKey ? models.ids : [];
+  // Opening the list shows every model; typing narrows it.
+  const [isTyping, setIsTyping] = useState(false);
+
+  async function loadModels() {
+    if (models?.key === modelsKey || modelsStatus.loading) return;
+    if (!draft.apiKey.trim() && !draft.id) {
+      setModelsStatus({ loading: false, error: 'Enter the API key to load the model list.' });
+      return;
+    }
+    setModelsStatus({ loading: true, error: null });
+    try {
+      const ids = await listModels({ id: draft.id, kind: draft.kind, baseUrl: draft.baseUrl.trim(), apiKey: draft.apiKey.trim() || undefined });
+      setModels({ key: modelsKey, ids });
+      setModelsStatus({ loading: false, error: null });
+    } catch (caught) {
+      setModelsStatus({ loading: false, error: errorMessage(caught) });
+    }
+  }
 
   function update<K extends keyof ProviderDraft>(field: K, value: ProviderDraft[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -135,15 +172,49 @@ export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFor
 
         <Field>
           <FieldLabel>Model ID</FieldLabel>
-          <Input
-            spellCheck={false}
+          <Autocomplete
             value={draft.model}
-            maxLength={MODEL_MAX_LENGTH}
-            onChange={(event) => update('model', event.target.value)}
-            placeholder={MODEL_PLACEHOLDERS[draft.kind]}
+            onValueChange={(value, details) => {
+              update('model', value);
+              setIsTyping(details.reason === 'input-change');
+            }}
+            onOpenChange={(open, details) => {
+              if (!open) return;
+              if (details.reason !== 'input-change') setIsTyping(false);
+              void loadModels();
+            }}
+            filter={isTyping ? 'contains' : false}
+            status={modelsStatus.loading ? 'loading' : modelsStatus.error ? 'error' : 'idle'}
             required
-          />
-          <FieldDescription>The exact model ID from the provider’s model list.</FieldDescription>
+          >
+            <div className="flex items-center gap-1">
+              <AutocompleteInput
+                spellCheck={false}
+                maxLength={MODEL_MAX_LENGTH}
+                placeholder={MODEL_PLACEHOLDERS[draft.kind]}
+                className="min-w-0 flex-1"
+              />
+              <AutocompleteTrigger aria-label="Show models" data-variant="ghost" className="size-8 shrink-0 px-0">
+                <ChevronDown aria-hidden="true" className="size-4" />
+              </AutocompleteTrigger>
+            </div>
+            <AutocompleteContent className="max-h-72">
+              <AutocompleteStatus>
+                {modelsStatus.loading ? 'Loading models…' : modelsStatus.error}
+              </AutocompleteStatus>
+              <AutocompleteEmpty>
+                {modelsStatus.loading || modelsStatus.error ? null : 'No matching model. You can still use the ID you typed.'}
+              </AutocompleteEmpty>
+              <AutocompleteList>
+                {modelIds.map((id) => (
+                  <AutocompleteItem key={id} value={id} className="font-mono text-sm">
+                    {id}
+                  </AutocompleteItem>
+                ))}
+              </AutocompleteList>
+            </AutocompleteContent>
+          </Autocomplete>
+          <FieldDescription>Pick from the provider’s models, or type any model ID.</FieldDescription>
         </Field>
 
         <Field>

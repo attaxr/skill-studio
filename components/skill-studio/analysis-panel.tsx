@@ -10,12 +10,14 @@ import {
 } from '@ui-sdk/react/segmented-control';
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import type { AnalysisReport, Finding, FindingKind, TextFix } from '@/lib/analysis';
+import type { SkillFile } from '@/lib/skills/files';
+import { FilesPanel } from './files-panel';
 import { FindingsList } from './findings-list';
 import { OutlinePanel } from './outline-panel';
 import { ScoreOverview } from './score-overview';
 import type { AiReviewState, SectionActions } from './types';
 
-type Tab = 'issues' | 'outline' | 'score';
+type Tab = 'issues' | 'outline' | 'files' | 'score';
 type KindFilter = 'all' | FindingKind;
 
 const KIND_FILTERS: ReadonlyArray<{ value: KindFilter; label: string }> = [
@@ -41,6 +43,12 @@ interface AnalysisPanelProps {
   onShow: (finding: Finding) => void;
   onDismiss: (finding: Finding) => void;
   onRestore: () => void;
+  split: { running: boolean; onRun: () => void };
+  files: {
+    files: SkillFile[] | undefined;
+    saveFiles: (files: SkillFile[]) => Promise<unknown>;
+    removeFile: (path: string) => Promise<unknown>;
+  };
 }
 
 export function AnalysisPanel({
@@ -53,6 +61,8 @@ export function AnalysisPanel({
   onShow,
   onDismiss,
   onRestore,
+  split,
+  files: bundled,
 }: AnalysisPanelProps) {
   const [tab, setTab] = useState<Tab>('issues');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
@@ -77,6 +87,10 @@ export function AnalysisPanel({
             <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{findings.length}</span>
           </TabsTab>
           <TabsTab value="outline">Outline</TabsTab>
+          <TabsTab value="files">
+            Files
+            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{bundled.files?.length ?? 0}</span>
+          </TabsTab>
           <TabsTab value="score">
             Score
             <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{report.overall}</span>
@@ -108,7 +122,7 @@ export function AnalysisPanel({
             )}
           </div>
 
-          <FindingsList findings={visible} onShow={onShow} onApply={(fix) => onApplyFixes([fix])} onDismiss={onDismiss} />
+          <FindingsList findings={visible} onShow={onShow} onApply={(fix) => onApplyFixes([fix])} onDismiss={onDismiss} split={split} />
 
           {dismissedCount > 0 && (
             <Button data-size="sm" data-variant="ghost" className="self-start" onClick={onRestore}>
@@ -119,6 +133,10 @@ export function AnalysisPanel({
 
         <TabsPanel value="outline" className="p-4 md:p-5">
           <OutlinePanel outline={report.outline} sections={report.sections} actions={sectionActions} />
+        </TabsPanel>
+
+        <TabsPanel value="files" className="p-4 md:p-5">
+          <FilesPanel files={bundled.files} onSave={bundled.saveFiles} onRemove={bundled.removeFile} />
         </TabsPanel>
 
         <TabsPanel value="score" className="p-4 md:p-5">

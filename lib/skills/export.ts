@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import type { SkillFile } from './files';
 import { SKILL_FILE_NAME, toSkillId } from './model';
 
 export interface ExportableSkill {
@@ -6,6 +7,8 @@ export interface ExportableSkill {
   name: string;
   content: string;
   categoryName: string | null;
+  /** Bundled files beside SKILL.md, like references/api.md. */
+  files?: readonly SkillFile[];
 }
 
 export interface ExportOptions {
@@ -37,9 +40,10 @@ export function buildUpdatePrompt(
   const manifest = skills
     .map((skill) => {
       const file = `\`${skillFolder(skill, options.groupByCategory)}/${SKILL_FILE_NAME}\``;
+      const bundled = skill.files?.length ? skill.files.map((extra) => `\`${extra.path}\``).join(', ') : 'none';
       return api
-        ? `| \`${skill.name}\` | ${file} | ${api}/${encodeURIComponent(skill.slug)} |`
-        : `| \`${skill.name}\` | ${file} |`;
+        ? `| \`${skill.name}\` | ${file} | ${bundled} | ${api}/${encodeURIComponent(skill.slug)} |`
+        : `| \`${skill.name}\` | ${file} | ${bundled} |`;
     })
     .join('\n');
 
@@ -51,8 +55,13 @@ Read them from the export folder if you have it. Otherwise fetch them from Skill
 
 - \`GET ${api}\` returns JSON listing every skill with its \`name\`, \`slug\`, \`category\`, \`updatedAt\` and \`url\`.
 - \`GET ${api}/<slug>\` returns that skill's \`${SKILL_FILE_NAME}\` as Markdown.
+- \`GET ${api}/<slug>/files/<path>\` returns one bundled file, like \`${api}/<slug>/files/references/api.md\`. The JSON list includes each skill's \`files\`.
 
 For example: \`curl -s ${api}\`. If Skill Studio is not reachable from where you run, use the export folder and tell me.
+
+## Authoring rules
+
+Before you change any \`${SKILL_FILE_NAME}\`, read the authoring skill at \`${options.studioUrl}/api/skill-guide\` and follow it. It covers the Agent Skills specification limits and how to suggest edits. Its validator is at \`${options.studioUrl}/api/skill-guide/check-skill\`; save it as \`check_skill.py\` and run \`python check_skill.py <skill-folder>\` on every skill you write.
 `
     : '';
 
@@ -67,33 +76,39 @@ The skills below were edited and reviewed in Skill Studio. They are newer than t
 ${fetchSection}
 ## Skills changed in Skill Studio
 
-| Frontmatter name | Exported file |${api ? ' Skill Studio URL |' : ''}
-| --- | --- |${api ? ' --- |' : ''}
+| Frontmatter name | Exported file | Bundled files |${api ? ' Skill Studio URL |' : ''}
+| --- | --- | --- |${api ? ' --- |' : ''}
 ${manifest}
 
 ## Steps
 
 1. List every \`${SKILL_FILE_NAME}\` in the installed skills folder and read the \`name\` field from each file's YAML frontmatter.
 2. Match each new version to an installed skill by the frontmatter \`name\`, exactly as written. If no name matches, match by the folder name. Do not guess beyond that.
-3. For each match, show me a short summary of what changes, then replace the installed \`${SKILL_FILE_NAME}\` with the new version.
-4. For a new version with no installed match, create a folder named after its exported folder and save the file there.
-5. Report what you updated, what you created, and what you left alone.
+3. For each match, show me a short summary of what changes, then replace the installed \`${SKILL_FILE_NAME}\` with the new version and write its bundled files (create \`references/\`, \`scripts/\` or \`assets/\` if needed).
+4. For a new version with no installed match, create a folder named after its exported folder and save the skill and its bundled files there.
+5. Validate each skill you wrote${api ? ' with the validator above' : ''}. Fix errors; report warnings, but never fix a warning by renaming.
+6. Report what you updated, what you created, what you left alone, and any validation warnings.
 
 ## Rules
 
 - Keep every skill's \`name\` and folder name exactly as they are. Never rename a skill or its folder.
-- Replace only \`${SKILL_FILE_NAME}\`. Leave scripts, references, assets and any other files in each skill folder untouched.
+- Write \`${SKILL_FILE_NAME}\` and the bundled files listed for each skill. Leave every other file in the skill folder untouched, and never delete files.
+- If a skill is too long, fix it by moving detail into a new \`references/<topic>.md\` file and adding a line to \`${SKILL_FILE_NAME}\` that says when to read it. Creating files is part of the fix.
 - Do not delete installed skills that are missing from this list.
 - Before you overwrite a file, check that the new version starts with valid YAML frontmatter containing \`name\` and \`description\`. Skip and report any that do not.
+- Follow the Agent Skills limits: \`description\` at most 1024 characters, \`compatibility\` at most 500, \`metadata\` values as strings, and a body under 500 lines and about 5,000 tokens.
 - If an installed skill has local edits that the new version would remove, stop and ask me before overwriting it.
 `;
 }
 
 export function buildExportFiles(skills: readonly ExportableSkill[], options: ExportOptions): ExportFile[] {
-  const files = skills.map((skill) => ({
-    path: `${skillFolder(skill, options.groupByCategory)}/${SKILL_FILE_NAME}`,
-    content: skill.content,
-  }));
+  const files: ExportFile[] = skills.flatMap((skill) => {
+    const folder = skillFolder(skill, options.groupByCategory);
+    return [
+      { path: `${folder}/${SKILL_FILE_NAME}`, content: skill.content },
+      ...(skill.files ?? []).map((extra) => ({ path: `${folder}/${extra.path}`, content: extra.content })),
+    ];
+  });
   if (options.includePrompt) files.push({ path: PROMPT_FILE_NAME, content: buildUpdatePrompt(skills, options) });
   return files;
 }

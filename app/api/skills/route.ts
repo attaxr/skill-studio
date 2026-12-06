@@ -13,6 +13,10 @@ export async function GET(request: NextRequest) {
       category: skill.categoryName,
       updatedAt: skill.updatedAt,
       url: `${origin}/api/skills/${encodeURIComponent(skill.slug)}`,
+      files: skill.files.map((file) => ({
+        path: file.path,
+        url: `${origin}/api/skills/${encodeURIComponent(skill.slug)}/files/${file.path}`,
+      })),
     })),
   });
 }
