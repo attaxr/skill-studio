@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { BookOpen, Settings, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { BrandMark } from './brand-mark';
 
 interface NavItem {
   href: string;
@@ -25,7 +26,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-6 border-b border-border bg-background/95 px-4 backdrop-blur md:px-6">
-        <Link href="/" className="text-sm font-semibold tracking-tight no-underline">
+        <Link href="/" className="flex items-center gap-2 text-sm font-semibold tracking-tight no-underline">
+          <BrandMark className="size-[18px] shrink-0" />
           Skill Studio
         </Link>
         <nav aria-label="Primary" className="flex items-center gap-1">
