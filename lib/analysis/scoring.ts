@@ -30,6 +30,9 @@ const DIMENSIONS: readonly Dimension[] = [
       { label: 'Generic introductions', ruleIds: ['generic-intro'], perFinding: 4, max: 12 },
       { label: 'Closing summaries', ruleIds: ['closing-summary'], perFinding: 3, max: 9 },
       { label: 'Artificial-sounding language', ruleIds: ['artificial-language'], perFinding: 1.5, max: 12 },
+      { label: 'Hard-to-read prose', ruleIds: ['readability'], perFinding: 6, max: 6 },
+      { label: 'Nominalisations', ruleIds: ['nominalization'], perFinding: 1.5, max: 9 },
+      { label: 'Unclear references', ruleIds: ['vague-reference'], perFinding: 1, max: 5 },
       { label: 'AI review: clarity', ruleIds: ['ai-clarity'], perFinding: 3, max: 15 },
     ],
   },
@@ -42,6 +45,7 @@ const DIMENSIONS: readonly Dimension[] = [
       { label: 'No trigger conditions', ruleIds: ['missing-trigger'], perFinding: 15, max: 15 },
       { label: 'No workflow section', ruleIds: ['missing-workflow'], perFinding: 8, max: 8 },
       { label: 'No concrete examples', ruleIds: ['no-examples'], perFinding: 6, max: 6 },
+      { label: 'Steps not written as commands', ruleIds: ['non-imperative'], perFinding: 1.5, max: 9 },
       { label: 'AI review: instructions', ruleIds: ['ai-instructions'], perFinding: 4, max: 20 },
     ],
   },
@@ -79,6 +83,7 @@ const DIMENSIONS: readonly Dimension[] = [
       { label: 'Em dash density', ruleIds: ['slop-dashes'], perFinding: 2, max: 4 },
       { label: 'Passive voice', ruleIds: ['passive-voice'], perFinding: 6, max: 6 },
       { label: 'Repeated vocabulary', ruleIds: ['repeated-vocabulary'], perFinding: 2, max: 4 },
+      { label: 'Mixed requirement keywords', ruleIds: ['modal-consistency'], perFinding: 3, max: 3 },
       { label: 'AI review: style', ruleIds: ['ai-style'], perFinding: 3, max: 15 },
     ],
   },
@@ -88,6 +93,7 @@ const DIMENSIONS: readonly Dimension[] = [
     rules: [
       { label: 'Spelling', ruleIds: ['spelling'], perFinding: 2, max: 12 },
       { label: 'Grammar', ruleIds: ['repeated-word', 'article', 'could-of', 'contraction'], perFinding: 2, max: 12 },
+      { label: 'Subject–verb agreement', ruleIds: ['agreement'], perFinding: 3, max: 12 },
       {
         label: 'Spacing and punctuation',
         ruleIds: ['double-space', 'space-punctuation', 'missing-space', 'sentence-case'],

@@ -191,3 +191,46 @@ export const seedStarters = mutation({
     return { added: SAMPLE_SKILLS.length };
   },
 });
+
+/** What the library's Fix all needs: each skill's text and the rule findings the user dismissed. */
+export const fixInputs = query({
+  args: { ids: v.optional(v.array(v.id('skills'))) },
+  handler: async (ctx, { ids }) => {
+    const skills = ids
+      ? (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((skill) => skill !== null)
+      : await ctx.db.query('skills').collect();
+    return Promise.all(
+      skills.map(async (skill) => ({
+        id: skill._id,
+        slug: skill.slug,
+        content: skill.content,
+        dismissed: (
+          await ctx.db
+            .query('recommendations')
+            .withIndex('by_skill', (q) => q.eq('skillId', skill._id))
+            .collect()
+        )
+          .filter((row) => row.status === 'dismissed')
+          .map((row) => row.key),
+      })),
+    );
+  },
+});
+
+export const exportAll = query({
+  args: { ids: v.optional(v.array(v.id('skills'))) },
+  handler: async (ctx, { ids }) => {
+    const skills = ids
+      ? (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter((skill) => skill !== null)
+      : await ctx.db.query('skills').collect();
+    const categoryNames = new Map(
+      (await ctx.db.query('categories').collect()).map((category) => [category._id, category.name]),
+    );
+    return skills.map((skill) => ({
+      slug: skill.slug,
+      name: skill.name,
+      content: skill.content,
+      categoryName: skill.categoryId ? (categoryNames.get(skill.categoryId) ?? null) : null,
+    }));
+  },
+});

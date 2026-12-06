@@ -193,32 +193,14 @@ export function analyzeFrontmatter(model: DocumentModel): Finding[] {
       makeFinding({
         category: 'frontmatter',
         rule: 'fm-name-format',
-        severity: 'warning',
-        title: 'Name is not a valid skill identifier',
+        severity: 'suggestion',
+        title: 'Name is not in identifier form',
         explanation: `Use lowercase letters, numbers, and single hyphens, up to ${MAX_NAME_LENGTH} characters.`,
-        suggestion: slug ? `Use “${slug}”.` : 'Choose a shorter, lowercase, hyphenated name.',
+        suggestion: slug
+          ? `Some agents only load names like “${slug}”. Rename it yourself if you need that; Skill Studio never renames a skill for you.`
+          : 'Choose a shorter, lowercase, hyphenated name.',
         from: nameField?.from ?? firstLine.start,
         to: nameField?.to ?? firstLine.end,
-        fix:
-          nameField && slug && slug !== name
-            ? replacementFix(text, nameField.valueFrom, nameField.valueTo, slug, 'Use a valid name')
-            : undefined,
-      }),
-    );
-  } else if (name !== folderName) {
-    findings.push(
-      makeFinding({
-        category: 'frontmatter',
-        rule: 'fm-name-mismatch',
-        severity: 'warning',
-        title: 'Name does not match the skill folder',
-        explanation: 'The folder is the skill id shown in the library. Agents and people expect the two to agree.',
-        suggestion: `Set name to “${folderName}”, or rename the skill.`,
-        from: nameField?.from ?? firstLine.start,
-        to: nameField?.to ?? firstLine.end,
-        fix: nameField
-          ? replacementFix(text, nameField.valueFrom, nameField.valueTo, folderName, 'Match the folder name')
-          : undefined,
       }),
     );
   }

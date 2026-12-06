@@ -1,4 +1,5 @@
 import type { AiFinding } from './types';
+import { analyzeComputational, measureReadability } from './computational-rules';
 import { analyzeFrontmatter } from './frontmatter-rules';
 import { analyzeGrammar } from './grammar-rules';
 import { analyzeLinguistics } from './linguistic-rules';
@@ -10,6 +11,8 @@ import { analyzeStructure } from './structure-rules';
 import { analyzeWriting } from './writing-rules';
 import type { AnalysisCategory, AnalysisReport, Finding, FindingKind, TextFix } from './types';
 
+export { aiFindingKey } from './keys';
+export type { Readability } from './computational-rules';
 export type { AiFinding, AnalysisReport, Confidence, Finding, FindingKind, Severity, TextFix } from './types';
 
 const EXCERPT_LENGTH = 120;
@@ -71,6 +74,7 @@ export function analyzeSkill(text: string, folderName: string, aiFindings: reado
     ...analyzeFrontmatter(model),
     ...analyzeGrammar(model),
     ...analyzeLinguistics(model),
+    ...analyzeComputational(model),
     ...analyzeSlop(model),
     ...analyzeWriting(model),
     ...analyzeStructure(model),
@@ -104,6 +108,7 @@ export function analyzeSkill(text: string, folderName: string, aiFindings: reado
       sentences: model.sentences.length,
       estimatedTokens: Math.ceil(text.length / 4),
       readingMinutes: Math.round((model.words / 220) * 10) / 10,
+      readability: measureReadability(model.sentences),
     },
     outline: model.outline,
     sections: overlap.sections,

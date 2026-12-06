@@ -1,3 +1,4 @@
+import type { Severity } from '@/lib/analysis';
 import type { TextChange } from '@/lib/editing/changes';
 
 export type EditorMode = 'edit' | 'preview';
@@ -8,10 +9,19 @@ export interface TextSelection {
   text: string;
 }
 
+export interface EditorHighlight {
+  from: number;
+  to: number;
+  severity: Severity;
+  title: string;
+}
+
 export type ApplyStatus = 'applied' | 'stale' | 'empty';
 
 export interface EditorActions {
   applyChanges(changes: TextChange[]): ApplyStatus;
+  /** Where new text goes: the selection, the cursor, or the end when the cursor sits in the frontmatter. */
+  insertionRange(): { from: number; to: number };
 }
 
 export interface SectionActions {

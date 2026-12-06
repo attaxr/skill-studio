@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { BookOpen, Settings, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface NavItem {
   href: string;
@@ -13,60 +14,41 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  {
-    href: '/',
-    label: 'Skills',
-    icon: BookOpen,
-    isActive: (pathname) => pathname === '/' || pathname.startsWith('/skills'),
-  },
-  {
-    href: '/settings',
-    label: 'Settings',
-    icon: Settings,
-    isActive: (pathname) => pathname.startsWith('/settings'),
-  },
+  { href: '/', label: 'Skills', icon: BookOpen, isActive: (pathname) => pathname === '/' || pathname.startsWith('/skills') },
+  { href: '/settings', label: 'Settings', icon: Settings, isActive: (pathname) => pathname.startsWith('/settings') },
 ];
 
-const NAV_LINK_BASE =
-  'flex h-11 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring lg:h-9';
-
+/** A slim top bar, so the editor keeps the full width of the window. */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   return (
-    <div className="flex min-h-dvh flex-col lg:flex-row">
-      <aside className="sticky top-0 z-10 border-b border-border bg-background lg:h-dvh lg:w-60 lg:shrink-0 lg:border-r lg:border-b-0 lg:bg-muted/40">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 lg:h-full lg:flex-col lg:items-stretch lg:gap-8 lg:px-4 lg:py-6">
-          <Link
-            href="/"
-            className="rounded-sm px-1 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring lg:px-3"
-          >
-            Skill Studio
-          </Link>
-          <nav aria-label="Primary" className="flex items-center gap-1 lg:flex-col lg:items-stretch">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = item.isActive(pathname);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={`${NAV_LINK_BASE} ${
-                    active
-                      ? 'bg-muted text-foreground lg:border lg:border-border lg:bg-background lg:shadow-sm'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground lg:hover:bg-background'
-                  }`}
-                >
-                  <Icon aria-hidden="true" className="size-4 shrink-0" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      </aside>
-      <div className="min-w-0 flex-1">{children}</div>
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-6 border-b border-border bg-background/95 px-4 backdrop-blur md:px-6">
+        <Link href="/" className="text-sm font-semibold tracking-tight no-underline">
+          Skill Studio
+        </Link>
+        <nav aria-label="Primary" className="flex items-center gap-1">
+          {NAV_ITEMS.map(({ href, label, icon: Icon, isActive }) => {
+            const active = isActive(pathname);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm no-underline transition-colors',
+                  active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                )}
+              >
+                <Icon aria-hidden="true" className="size-4 shrink-0" />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+      </header>
+      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
     </div>
   );
 }

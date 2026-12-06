@@ -1,0 +1,1 @@
+- Start the local backend with `pnpm exec convex dev` so `NEXT_PUBLIC_CONVEX_URL` is set before testing the app.

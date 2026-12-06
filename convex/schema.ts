@@ -60,6 +60,7 @@ export default defineSchema({
     ciphertext: v.string(),
     iv: v.string(),
     keyHint: v.string(),
+    isDefault: v.optional(v.boolean()),
     lastTest: v.optional(v.object({ ok: v.boolean(), message: v.string(), testedAt: v.number() })),
     createdAt: v.number(),
     updatedAt: v.number(),

@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: 'Configure AI provider credentials and GitHub access for Skill Studio.',
 };
 
+export const instant = true;
+
 export default function Page() {
   return <SettingsPage />;
 }

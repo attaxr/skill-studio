@@ -30,12 +30,35 @@ function toPublicProvider(row: Doc<'aiProviders'>) {
   };
 }
 
+export function pickDefault<T extends { isDefault?: boolean; createdAt: number }>(rows: T[]): T | null {
+  const sorted = [...rows].sort((a, b) => a.createdAt - b.createdAt);
+  return sorted.find((row) => row.isDefault) ?? sorted[0] ?? null;
+}
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
     const rows = await ctx.db.query('aiProviders').collect();
-    return rows.sort((a, b) => a.createdAt - b.createdAt).map(toPublicProvider);
+    const chosen = pickDefault(rows);
+    return rows
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .map((row) => ({ ...toPublicProvider(row), isDefault: row._id === chosen?._id }));
   },
+});
+
+export const setDefault = mutation({
+  args: { id: v.id('aiProviders') },
+  handler: async (ctx, { id }) => {
+    if (!(await ctx.db.get(id))) throw new ConvexError('That provider no longer exists.');
+    for (const row of await ctx.db.query('aiProviders').collect()) {
+      if (row._id === id ? !row.isDefault : row.isDefault) await ctx.db.patch(row._id, { isDefault: row._id === id });
+    }
+  },
+});
+
+export const readDefaultProvider = internalQuery({
+  args: {},
+  handler: async (ctx) => pickDefault(await ctx.db.query('aiProviders').collect()),
 });
 
 export const readProvider = internalQuery({
@@ -98,7 +121,7 @@ export const save = action({
     if (model && model.length > MODEL_MAX_LENGTH) {
       throw new ConvexError(`Model names can be up to ${MODEL_MAX_LENGTH} characters.`);
     }
-    if (preset.modelRequired && !model) throw new ConvexError('Enter the model name this router should use.');
+    if (!model) throw new ConvexError('Enter the model ID the AI features should use.');
 
     const apiKey = args.apiKey?.trim() ?? '';
     if (apiKey.length > API_KEY_MAX_LENGTH) throw new ConvexError('That API key is too long.');

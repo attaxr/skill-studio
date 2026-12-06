@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { mutation, query } from './_generated/server';
+import { internalMutation, mutation, query } from './_generated/server';
 
 const findingSource = v.union(v.literal('rule'), v.literal('ai'));
 
@@ -19,7 +19,7 @@ export const list = query({
   },
 });
 
-export const replaceAiFindings = mutation({
+export const storeAiFindings = internalMutation({
   args: {
     skillId: v.id('skills'),
     findings: v.array(v.object({ key: v.string(), finding: v.any() })),

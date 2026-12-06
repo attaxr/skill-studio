@@ -7,7 +7,13 @@ export function replacementFix(text: string, from: number, to: number, insert: s
 function startsSentence(text: string, index: number): boolean {
   let cursor = index - 1;
   while (cursor >= 0 && (text[cursor] === ' ' || text[cursor] === '\t')) cursor -= 1;
-  return cursor < 0 || /[\n.!?#>*+-]/.test(text[cursor]);
+  if (cursor >= 0 && text[cursor] === '\n') {
+    // A wrapped line continues its sentence; only a blank line or finished sentence starts a new one.
+    let previous = cursor - 1;
+    while (previous >= 0 && (text[previous] === ' ' || text[previous] === '\t')) previous -= 1;
+    return previous < 0 || /[\n.!?:]/.test(text[previous]);
+  }
+  return cursor < 0 || /[.!?#>*+-]/.test(text[cursor]);
 }
 
 /**

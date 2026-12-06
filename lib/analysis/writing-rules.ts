@@ -27,7 +27,9 @@ export function phrasePattern(phrase: string): RegExp {
   return new RegExp(`\\b${escapeRegExp(phrase)}\\b`, 'gi');
 }
 
-export const FILLER_PATTERN = /\b(?:very|really|basically|essentially|actually|literally|truly|quite)\s+/gi;
+export const FILLER_PATTERN = /\b(?:very|really|basically|essentially|actually|literally|truly|quite)[ \t]+/gi;
+
+const SENTENCE_START = /(?:^|[.!?:]\s+|\n[ \t]*(?:[-*+]|\d+\.)?[ \t]*)$/;
 
 const GENERIC_INTROS: ReadonlyArray<{ concept: string; pattern: RegExp; deletable: boolean }> = [
   {
@@ -37,7 +39,7 @@ const GENERIC_INTROS: ReadonlyArray<{ concept: string; pattern: RegExp; deletabl
   },
   {
     concept: 'Stock emphasis phrase',
-    pattern: /\bIt(?:'s| is) (?:important|crucial|essential|vital|worth|key) to (?:note|remember|understand|emphasi[sz]e)(?: that)?\s*/gi,
+    pattern: /\bIt(?:'s| is) (?:important|crucial|essential|vital|worth|key) to (?:note|remember|understand|emphasi[sz]e)\b(?: that)?\s*/gi,
     deletable: true,
   },
   {
@@ -132,7 +134,8 @@ export function analyzeWriting(model: DocumentModel): Finding[] {
           suggestion: intro.deletable ? 'Remove the introduction and start with the substance.' : 'Delete the sentence or replace it with the task itself.',
           from: match.from,
           to: match.to,
-          fix: intro.deletable ? deletionFix(text, match.from, match.to, 'Remove introduction') : undefined,
+          // Deleting mid-sentence ("when it is essential to understand X") would break the sentence.
+          fix: intro.deletable && SENTENCE_START.test(text.slice(Math.max(0, match.from - 12), match.from)) ? deletionFix(text, match.from, match.to, 'Remove introduction') : undefined,
         }),
       );
     }

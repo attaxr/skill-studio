@@ -1,32 +1,34 @@
 'use client';
 
-import { useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control';
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import type { AnalysisReport, Finding, FindingKind, TextFix } from '@/lib/analysis';
-import { OutlinePanel } from './outline-panel';
 import { FindingsList } from './findings-list';
+import { OutlinePanel } from './outline-panel';
 import { ScoreOverview } from './score-overview';
 import type { AiReviewState, SectionActions } from './types';
-import { buttonGhost, buttonSecondary, buttonSmall, segmentedGroup, segmentedItem } from './ui-classes';
 
-type Tab = 'review' | 'outline' | 'quality';
+type Tab = 'issues' | 'outline' | 'score';
 type KindFilter = 'all' | FindingKind;
-
-const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
-  { value: 'review', label: 'Review' },
-  { value: 'outline', label: 'Outline' },
-  { value: 'quality', label: 'Quality' },
-];
 
 const KIND_FILTERS: ReadonlyArray<{ value: KindFilter; label: string }> = [
   { value: 'all', label: 'All' },
-  { value: 'objective', label: 'Objective' },
-  { value: 'subjective', label: 'Recommendations' },
+  { value: 'objective', label: 'Rules' },
+  { value: 'subjective', label: 'Style' },
 ];
 
 export interface AiControl {
   state: AiReviewState;
   isStale: boolean;
-  onRun: () => void;
+  /** Resolves when the review finishes, so the button shows its own pending state. */
+  onRun: () => Promise<void>;
 }
 
 interface AnalysisPanelProps {
@@ -52,147 +54,100 @@ export function AnalysisPanel({
   onDismiss,
   onRestore,
 }: AnalysisPanelProps) {
-  const [tab, setTab] = useState<Tab>('review');
+  const [tab, setTab] = useState<Tab>('issues');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
 
-  const objectiveCount = findings.filter((finding) => finding.kind === 'objective').length;
-  const subjectiveCount = findings.length - objectiveCount;
-  const visible = kindFilter === 'all' ? findings : findings.filter((finding) => finding.kind === kindFilter);
-  const fixes = findings.flatMap((finding) => (finding.fix ? [finding.fix] : []));
   const counts: Record<KindFilter, number> = {
     all: findings.length,
-    objective: objectiveCount,
-    subjective: subjectiveCount,
+    objective: findings.filter((finding) => finding.kind === 'objective').length,
+    subjective: findings.filter((finding) => finding.kind === 'subjective').length,
   };
-
-  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    const index = TABS.findIndex((item) => item.value === tab);
-    const step = event.key === 'ArrowRight' ? 1 : TABS.length - 1;
-    const next = TABS[(index + step) % TABS.length];
-    setTab(next.value);
-    document.getElementById(`tab-${next.value}`)?.focus();
-  }
+  const visible = kindFilter === 'all' ? findings : findings.filter((finding) => finding.kind === kindFilter);
+  const fixes = findings.flatMap((finding) => (finding.fix ? [finding.fix] : []));
 
   return (
     <aside
       aria-label="Skill analysis"
-      className="flex min-w-0 flex-col border-t border-border xl:sticky xl:top-0 xl:h-dvh xl:overflow-y-auto xl:border-t-0 xl:border-l"
+      className="flex min-w-0 flex-col border-t border-border bg-card/40 xl:sticky xl:top-12 xl:h-[calc(100dvh-3rem)] xl:overflow-y-auto xl:border-t-0 xl:border-l"
     >
-      <div
-        role="tablist"
-        aria-label="Analysis sections"
-        onKeyDown={handleTabKeyDown}
-        className="sticky top-0 z-10 flex gap-1 border-b border-border bg-background px-3 py-2 md:px-4"
-      >
-        {TABS.map((item) => (
-          <button
-            key={item.value}
-            id={`tab-${item.value}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.value}
-            aria-controls={`panel-${item.value}`}
-            tabIndex={tab === item.value ? 0 : -1}
-            onClick={() => setTab(item.value)}
-            className={segmentedItem}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onValueChange={(next) => next && setTab(next as Tab)} className="flex flex-col">
+        <TabsList aria-label="Analysis" className="sticky top-0 z-10 flex gap-1 bg-background px-3 md:px-4">
+          <TabsTab value="issues">
+            Issues
+            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{findings.length}</span>
+          </TabsTab>
+          <TabsTab value="outline">Outline</TabsTab>
+          <TabsTab value="score">
+            Score
+            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{report.overall}</span>
+          </TabsTab>
+          <TabsIndicator />
+        </TabsList>
 
-      <div
-        id="panel-review"
-        role="tabpanel"
-        aria-labelledby="tab-review"
-        hidden={tab !== 'review'}
-        className="flex flex-col gap-5 p-4 md:p-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            Quality{' '}
-            <span className="text-lg font-semibold text-foreground tabular-nums">{report.overall}</span>
-            <span className="text-foreground"> / 100</span>
-          </p>
-          {fixes.length > 0 && (
-            <button type="button" onClick={() => onApplyFixes(fixes)} className={buttonSmall}>
-              Apply {fixes.length} {fixes.length === 1 ? 'fix' : 'fixes'}
-            </button>
-          )}
-        </div>
+        <TabsPanel value="issues" className="flex flex-col gap-5 p-4 md:p-5">
+          <AiReviewCard ai={ai} />
 
-        <AiReviewControl ai={ai} />
-
-        <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-2">
-          <div className={segmentedGroup}>
-            {KIND_FILTERS.map((filter) => (
-              <button
-                key={filter.value}
-                type="button"
-                aria-pressed={kindFilter === filter.value}
-                onClick={() => setKindFilter(filter.value)}
-                className={segmentedItem}
-              >
-                {filter.label}
-                <span className="text-xs tabular-nums text-muted-foreground">{counts[filter.value]}</span>
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl
+              aria-label="Show"
+              value={kindFilter}
+              onValueChange={(next) => next && setKindFilter(next as KindFilter)}
+            >
+              <SegmentedControlIndicator />
+              {KIND_FILTERS.map((filter) => (
+                <SegmentedControlItem key={filter.value} value={filter.value}>
+                  {filter.label}
+                  <span className="text-xs tabular-nums text-muted-foreground">{counts[filter.value]}</span>
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+            {fixes.length > 1 && (
+              <Button data-size="sm" onClick={() => onApplyFixes(fixes)}>
+                Fix all {fixes.length}
+              </Button>
+            )}
           </div>
-        </div>
 
-        <FindingsList findings={visible} onShow={onShow} onApply={(fix) => onApplyFixes([fix])} onDismiss={onDismiss} />
+          <FindingsList findings={visible} onShow={onShow} onApply={(fix) => onApplyFixes([fix])} onDismiss={onDismiss} />
 
-        {dismissedCount > 0 && (
-          <button type="button" onClick={onRestore} className={`${buttonGhost} self-start`}>
-            Restore {dismissedCount} dismissed
-          </button>
-        )}
-      </div>
+          {dismissedCount > 0 && (
+            <Button data-size="sm" data-variant="ghost" className="self-start" onClick={onRestore}>
+              Restore {dismissedCount} dismissed
+            </Button>
+          )}
+        </TabsPanel>
 
-      <div
-        id="panel-outline"
-        role="tabpanel"
-        aria-labelledby="tab-outline"
-        hidden={tab !== 'outline'}
-        className="p-4 md:p-5"
-      >
-        <OutlinePanel outline={report.outline} sections={report.sections} actions={sectionActions} />
-      </div>
+        <TabsPanel value="outline" className="p-4 md:p-5">
+          <OutlinePanel outline={report.outline} sections={report.sections} actions={sectionActions} />
+        </TabsPanel>
 
-      <div
-        id="panel-quality"
-        role="tabpanel"
-        aria-labelledby="tab-quality"
-        hidden={tab !== 'quality'}
-        className="p-4 md:p-5"
-      >
-        <ScoreOverview report={report} />
-      </div>
+        <TabsPanel value="score" className="p-4 md:p-5">
+          <ScoreOverview report={report} />
+        </TabsPanel>
+      </Tabs>
     </aside>
   );
 }
 
-function AiReviewControl({ ai }: { ai: AiControl }) {
+function AiReviewCard({ ai }: { ai: AiControl }) {
   const { state, isStale, onRun } = ai;
-  const isRunning = state.status === 'running';
 
-  let message = 'Reads the whole skill for unclear instructions, conflicts, and AI-style wording.';
-  if (state.status === 'running') message = 'Reading the whole skill…';
+  let message = 'Checks the whole skill for unclear steps, conflicting rules and filler. Uses your AI provider.';
   if (state.status === 'done') {
-    const count = `${state.count} ${state.count === 1 ? 'item' : 'items'}`;
-    message = isStale ? `Found ${count}. The draft has changed since this review.` : `Found ${count}.`;
+    const count = `${state.count} ${state.count === 1 ? 'issue' : 'issues'}`;
+    message = isStale ? `Found ${count}. You have edited the skill since then.` : `Found ${count}. They are in the list below.`;
   }
 
   return (
-    <section aria-labelledby="ai-review-heading" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="ai-review-heading" className="text-sm font-semibold">
+    <section aria-labelledby="ai-review-heading" className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="ai-review-heading" className="flex items-center gap-1.5 text-sm font-semibold">
+          <Sparkles aria-hidden="true" className="size-4 text-primary" />
           AI review
         </h2>
-        <button type="button" onClick={onRun} disabled={isRunning} className={buttonSecondary}>
-          {state.status === 'done' ? 'Run again' : 'Run AI review'}
-        </button>
+        <Button data-size="sm" onClick={onRun}>
+          {state.status === 'done' ? 'Review again' : 'Review'}
+        </Button>
       </div>
       <p
         role={state.status === 'error' ? 'alert' : 'status'}

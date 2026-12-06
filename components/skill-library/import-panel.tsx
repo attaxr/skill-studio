@@ -5,7 +5,8 @@ import { useImportSkills } from '@/lib/hooks/use-library';
 import { errorMessage } from '@/lib/hooks/use-skills';
 import { batchItems, type ImportItemResult } from '@/lib/skills/import';
 import { readFolderSource, readZipSource, type ImportSource } from '@/lib/skills/upload';
-import { buttonSecondary } from '@/components/skill-studio/ui-classes';
+import { FileArchive, FolderOpen } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
 import { ImportProgress, ImportReport, summariseResults, type ImportSummary } from './import-report';
 
 const FOLDER_PICKER = { webkitdirectory: '', directory: '' } as Record<string, string>;
@@ -39,7 +40,7 @@ export function ImportPanel() {
       setProgress({ done: 0, total: items.length });
       let done = 0;
       for (const batch of batches) {
-        results.push(...(await importSkills(batch)));
+        results.push(...(await importSkills({ items: batch })));
         done += batch.length;
         setProgress({ done, total: items.length });
       }
@@ -65,32 +66,21 @@ export function ImportPanel() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold text-foreground">Import from your computer</h2>
-        <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-          Choose a folder or ZIP archive. Every SKILL.md inside it is found, including nested folders. Each file needs
-          YAML frontmatter with a description, and an optional name. Duplicate skill ids are skipped, and each skill is
-          placed in a category named after its parent folder.
-        </p>
-      </div>
+      <ul className="flex flex-col gap-1 text-sm leading-relaxed text-muted-foreground">
+        <li>Every SKILL.md inside is found, including in nested folders.</li>
+        <li>Each file needs YAML frontmatter with a description.</li>
+        <li>A skill goes into a category named after its parent folder.</li>
+      </ul>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => folderInput.current?.click()}
-          disabled={isBusy}
-          className={`${buttonSecondary} justify-start`}
-        >
-          Upload a folder
-        </button>
-        <button
-          type="button"
-          onClick={() => zipInput.current?.click()}
-          disabled={isBusy}
-          className={`${buttonSecondary} justify-start`}
-        >
-          Upload a ZIP file
-        </button>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button onClick={() => folderInput.current?.click()} disabled={isBusy} className="h-auto justify-start py-3">
+          <FolderOpen aria-hidden="true" className="size-4" />
+          Choose a folder
+        </Button>
+        <Button onClick={() => zipInput.current?.click()} disabled={isBusy} className="h-auto justify-start py-3">
+          <FileArchive aria-hidden="true" className="size-4" />
+          Choose a ZIP file
+        </Button>
       </div>
 
       <input

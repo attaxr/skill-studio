@@ -1,18 +1,24 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type SubmitEvent } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { Button } from '@ui-sdk/react/button';
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
+import { Input } from '@ui-sdk/react/input';
+import { PasswordInput, PasswordInputControl, PasswordInputToggle } from '@ui-sdk/react/password-input';
+import { ChoiceSelect } from '@/components/ui/choice-select';
 import type { Id } from '@/convex/_generated/dataModel';
 import {
   API_KEY_MAX_LENGTH,
   checkBaseUrl,
   LABEL_MAX_LENGTH,
   MODEL_MAX_LENGTH,
+  MODEL_PLACEHOLDERS,
   PROVIDER_KINDS,
   PROVIDER_PRESETS,
   type ProviderKind,
 } from '@/lib/ai/providers';
 import { errorMessage } from '@/lib/hooks/use-skills';
-import { buttonPrimary, buttonSecondary, fieldInput } from '@/components/skill-studio/ui-classes';
 
 export interface ProviderDraft {
   id?: Id<'aiProviders'>;
@@ -35,36 +41,9 @@ function validateDraft(draft: ProviderDraft): string | null {
   if (label.length > LABEL_MAX_LENGTH) return `Keep the name under ${LABEL_MAX_LENGTH} characters.`;
   const url = checkBaseUrl(draft.baseUrl.trim() || preset.baseUrl);
   if (!url.ok) return url.message;
-  if (preset.modelRequired && !draft.model.trim()) return 'Enter the model name this router should use.';
+  if (!draft.model.trim()) return 'Enter the model ID the AI features should use.';
   if (!draft.id && !draft.apiKey.trim()) return 'Enter an API key.';
   return null;
-}
-
-function Field({
-  id,
-  label,
-  hint,
-  className,
-  children,
-}: {
-  id: string;
-  label: string;
-  hint: string;
-  className?: string;
-  children: (hintId: string) => ReactNode;
-}) {
-  const hintId = `${id}-hint`;
-  return (
-    <div className={`flex min-w-0 flex-col gap-1.5 ${className ?? ''}`}>
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
-        {label}
-      </label>
-      {children(hintId)}
-      <p id={hintId} className="text-xs leading-relaxed text-muted-foreground">
-        {hint}
-      </p>
-    </div>
-  );
 }
 
 interface ProviderFormProps {
@@ -74,10 +53,14 @@ interface ProviderFormProps {
   onCancel: () => void;
 }
 
+const KIND_CHOICES = [
+  ...PROVIDER_KINDS.filter((kind) => PROVIDER_PRESETS[kind].group === 'major'),
+  ...PROVIDER_KINDS.filter((kind) => PROVIDER_PRESETS[kind].group === 'custom'),
+].map((kind) => ({ value: kind, label: PROVIDER_PRESETS[kind].label }));
+
 export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFormProps) {
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
   const isEditing = Boolean(initial.id);
   const preset = PROVIDER_PRESETS[draft.kind];
   const isCustom = preset.group === 'custom';
@@ -98,7 +81,7 @@ export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFor
     });
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = validateDraft(draft);
     if (message) {
@@ -106,7 +89,6 @@ export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFor
       return;
     }
     setError(null);
-    setIsSaving(true);
     try {
       await onSave({
         ...draft,
@@ -117,7 +99,6 @@ export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFor
       });
     } catch (caught) {
       setError(errorMessage(caught));
-      setIsSaving(false);
     }
   }
 
@@ -126,134 +107,84 @@ export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFor
       onSubmit={handleSubmit}
       autoComplete="off"
       aria-labelledby="provider-form-heading"
-      className="flex flex-col gap-5 rounded-lg border border-border p-4 md:p-6"
+      className="flex flex-col gap-5 rounded-lg border border-border bg-card p-4 md:p-6"
     >
-      <h3 id="provider-form-heading" className="text-base font-semibold text-foreground">
+      <h3 id="provider-form-heading" className="text-base font-semibold">
         {isEditing ? `Edit ${initial.label}` : 'Add a provider'}
       </h3>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field
-          id="provider-kind"
-          label="Provider type"
-          hint={
-            isEditing
-              ? 'The type cannot be changed. Add a new provider to use a different type.'
-              : 'Selecting a provider fills in its default base URL.'
-          }
-        >
-          {(hintId) => (
-            <select
-              id="provider-kind"
-              value={draft.kind}
-              disabled={isEditing}
-              onChange={(event) => chooseKind(event.target.value as ProviderKind)}
-              aria-describedby={hintId}
-              className={fieldInput}
-            >
-              <optgroup label="Major providers">
-                {PROVIDER_KINDS.filter((kind) => PROVIDER_PRESETS[kind].group === 'major').map((kind) => (
-                  <option key={kind} value={kind}>
-                    {PROVIDER_PRESETS[kind].label}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Custom endpoints">
-                {PROVIDER_KINDS.filter((kind) => PROVIDER_PRESETS[kind].group === 'custom').map((kind) => (
-                  <option key={kind} value={kind}>
-                    {PROVIDER_PRESETS[kind].label}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          )}
+      <div className="grid gap-x-4 gap-y-5 md:grid-cols-2">
+        <Field disabled={isEditing}>
+          <FieldLabel>Provider</FieldLabel>
+          <ChoiceSelect items={KIND_CHOICES} value={draft.kind} onValueChange={(kind) => chooseKind(kind as ProviderKind)} disabled={isEditing} />
+          <FieldDescription>
+            {isEditing ? 'To use a different provider, add a new one.' : 'Fills in the provider’s standard address.'}
+          </FieldDescription>
         </Field>
 
-        <Field id="provider-label" label="Name" hint="Shown in your provider list, for example Work or Team gateway.">
-          {(hintId) => (
-            <input
-              id="provider-label"
-              value={draft.label}
-              maxLength={LABEL_MAX_LENGTH}
-              onChange={(event) => update('label', event.target.value)}
-              placeholder={preset.label}
-              aria-describedby={hintId}
-              className={fieldInput}
-            />
-          )}
+        <Field>
+          <FieldLabel>Name</FieldLabel>
+          <Input
+            value={draft.label}
+            maxLength={LABEL_MAX_LENGTH}
+            onChange={(event) => update('label', event.target.value)}
+            placeholder={preset.label}
+          />
+          <FieldDescription>How it appears in your list, like Work or Team gateway.</FieldDescription>
         </Field>
 
-        <Field
-          id="provider-base-url"
-          label="Base URL"
-          className="md:col-span-2"
-          hint={
-            isCustom
-              ? 'The HTTPS base URL that serves the models endpoint, for example https://router.example.com/v1.'
-              : 'Keep the default unless you route requests through a proxy or gateway.'
-          }
-        >
-          {(hintId) => (
-            <input
-              id="provider-base-url"
-              type="url"
-              inputMode="url"
-              spellCheck={false}
-              value={draft.baseUrl}
-              onChange={(event) => update('baseUrl', event.target.value)}
-              placeholder={isCustom ? 'https://router.example.com/v1' : preset.baseUrl}
-              aria-describedby={hintId}
-              className={fieldInput}
-            />
-          )}
+        <Field>
+          <FieldLabel>Model ID</FieldLabel>
+          <Input
+            spellCheck={false}
+            value={draft.model}
+            maxLength={MODEL_MAX_LENGTH}
+            onChange={(event) => update('model', event.target.value)}
+            placeholder={MODEL_PLACEHOLDERS[draft.kind]}
+            required
+          />
+          <FieldDescription>The exact model ID from the provider’s model list.</FieldDescription>
         </Field>
 
-        <Field
-          id="provider-model"
-          label={preset.modelRequired ? 'Model name' : 'Model name (optional)'}
-          hint={
-            preset.modelRequired
-              ? 'The model ID your router expects, for example the ID listed in its catalogue.'
-              : 'Optional default model ID for this provider.'
-          }
-        >
-          {(hintId) => (
-            <input
-              id="provider-model"
-              spellCheck={false}
-              value={draft.model}
-              maxLength={MODEL_MAX_LENGTH}
-              onChange={(event) => update('model', event.target.value)}
-              placeholder={isCustom ? 'model-id' : 'Default model ID'}
-              aria-describedby={hintId}
-              className={fieldInput}
-            />
-          )}
-        </Field>
-
-        <Field
-          id="provider-api-key"
-          label="API key"
-          hint={
-            isEditing
-              ? 'Leave blank to keep the saved key.'
-              : 'Encrypted on the server. It is never shown again after saving.'
-          }
-        >
-          {(hintId) => (
-            <input
-              id="provider-api-key"
-              type="password"
-              autoComplete="off"
+        <Field>
+          <FieldLabel>API key</FieldLabel>
+          <PasswordInput
+            className="flex items-center gap-1"
+            value={draft.apiKey}
+            onValueChange={(value) => update('apiKey', value)}
+          >
+            <PasswordInputControl
               spellCheck={false}
               maxLength={API_KEY_MAX_LENGTH}
-              value={draft.apiKey}
-              onChange={(event) => update('apiKey', event.target.value)}
-              placeholder={isEditing ? (keyHint ? `Ends with ${keyHint}` : 'Saved key') : 'Paste your API key'}
-              aria-describedby={hintId}
-              className={fieldInput}
+              placeholder={isEditing ? (keyHint ? `Saved key ends with ${keyHint}` : 'Saved key') : 'Paste your API key'}
+              className="min-w-0 flex-1"
             />
-          )}
+            <PasswordInputToggle data-variant="ghost" className="size-8 shrink-0 px-0">
+              {({ visible }: { visible: boolean }) =>
+                visible ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />
+              }
+            </PasswordInputToggle>
+          </PasswordInput>
+          <FieldDescription>
+            {isEditing ? 'Leave blank to keep the saved key.' : 'Encrypted on the server and never shown again.'}
+          </FieldDescription>
+        </Field>
+
+        <Field className="md:col-span-2">
+          <FieldLabel>Base URL</FieldLabel>
+          <Input
+            type="url"
+            inputMode="url"
+            spellCheck={false}
+            value={draft.baseUrl}
+            onChange={(event) => update('baseUrl', event.target.value)}
+            placeholder={isCustom ? 'https://router.example.com/v1' : preset.baseUrl}
+          />
+          <FieldDescription>
+            {isCustom
+              ? 'The HTTPS address that serves the models endpoint, like https://router.example.com/v1.'
+              : 'Keep the default unless you send requests through a proxy or gateway.'}
+          </FieldDescription>
         </Field>
       </div>
 
@@ -264,12 +195,12 @@ export function ProviderForm({ initial, keyHint, onSave, onCancel }: ProviderFor
       )}
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onCancel} className={`${buttonSecondary} w-full sm:w-auto`}>
+        <Button type="button" onClick={onCancel}>
           Cancel
-        </button>
-        <button type="submit" disabled={isSaving} className={`${buttonPrimary} w-full sm:w-auto`}>
-          {isSaving ? 'Saving…' : 'Save and test'}
-        </button>
+        </Button>
+        <Button type="submit" data-variant="solid">
+          Save and test
+        </Button>
       </div>
     </form>
   );
