@@ -45,6 +45,7 @@ interface AnalysisPanelProps {
   onDismiss: (finding: Finding) => void;
   onRestore: () => void;
   split: { running: boolean; onRun: () => void };
+  suggest: { pending: ReadonlySet<string>; onRun: (finding: Finding) => void };
   files: {
     files: SkillFile[] | undefined;
     saveFiles: (files: SkillFile[]) => Promise<unknown>;
@@ -63,6 +64,7 @@ export function AnalysisPanel({
   onDismiss,
   onRestore,
   split,
+  suggest,
   files: bundled,
 }: AnalysisPanelProps) {
   const [tab, setTab] = useState<Tab>('issues');
@@ -126,7 +128,7 @@ export function AnalysisPanel({
             )}
           </div>
 
-          <FindingsList findings={visible} onShow={onShow} onApply={(fix) => onApplyFixes([fix])} onDismiss={onDismiss} split={split} />
+          <FindingsList findings={visible} onShow={onShow} onApply={(fix) => onApplyFixes([fix])} onDismiss={onDismiss} split={split} suggest={suggest} />
 
           {dismissedCount > 0 && (
             <Button data-size="sm" data-variant="ghost" className="self-start" onClick={onRestore}>
