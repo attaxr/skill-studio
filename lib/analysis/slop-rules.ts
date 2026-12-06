@@ -70,6 +70,7 @@ const CHATTY_OPENER = /^(?:Certainly|Absolutely|Of course|Great question|Sure th
 const CONTRAST_FRAMING = /\bIt(?:'s| is) not (?:just |merely |simply )?[^,.;\n]{2,60},\s+(?:but |it(?:'s| is) )/gi;
 const INDIRECT_COPULA = /\b(?:serves|stands|acts) as (?:a|an|the) /gi;
 const EM_DASH = /—/g;
+const SPACED_EM_DASH = /[ 	]*—[ 	]*/g;
 
 const REPEATED_OPENER_FLOOR = 3;
 const DASH_MINIMUM = 4;
@@ -199,6 +200,16 @@ function repeatedOpenerFindings(model: DocumentModel): Finding[] {
   return findings;
 }
 
+/** A comma in place of each prose dash; nothing where the dash opens a line or sits before punctuation. */
+export function dashFixes(model: DocumentModel): TextFix[] {
+  return Array.from(matchesOf(model.masked, SPACED_EM_DASH), ({ from, to }) => {
+    const before = model.text.slice(model.text.lastIndexOf('\n', from - 1) + 1, from);
+    const after = model.text[to] ?? '\n';
+    const insert = before.trim() === '' || /[\n.,;:!?)]/.test(after) ? '' : /[,:;(]$/.test(before) ? ' ' : ', ';
+    return { from, to, original: model.text.slice(from, to), insert, label: 'Replace dash' };
+  });
+}
+
 function dashFindings(model: DocumentModel): Finding[] {
   const count = Array.from(matchesOf(model.masked, EM_DASH)).length;
   const density = (count / Math.max(model.words, 1)) * 300;
@@ -211,7 +222,7 @@ function dashFindings(model: DocumentModel): Finding[] {
       suggestion: 'Use commas, colons, or separate sentences where a dash is not doing real work.',
       confidence: 'low',
     }),
-  ];
+  ].map((finding) => ({ ...finding, fixes: dashFixes(model) }));
 }
 
 export function analyzeSlop(model: DocumentModel): Finding[] {

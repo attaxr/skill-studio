@@ -97,6 +97,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
   const [selection, setSelection] = useState<TextSelection | null>(null);
   const [mode, setMode] = useState<EditorMode>('edit');
   const isWide = useIsWide();
+  const [promptFocus, setPromptFocus] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -138,7 +139,7 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
         from: issue.from,
         to: issue.to ?? issue.from,
         severity: issue.severity,
-        title: issue.title,
+        finding: issue,
       })),
     [issues],
   );
@@ -296,6 +297,14 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
     toast(count === 0 ? `${provider} found nothing to change.` : `${provider} found ${count} ${count === 1 ? 'issue' : 'issues'}.`);
   }
 
+  function rewriteWithPrompt(finding: Finding) {
+    const view = viewRef.current;
+    if (!view || finding.from === undefined) return;
+    const { from, to } = passageAround(draft, finding.from, finding.to ?? finding.from);
+    view.dispatch({ selection: { anchor: from, head: to } });
+    setPromptFocus((count) => count + 1);
+  }
+
   async function runSuggest(finding: Finding) {
     if (finding.from === undefined) return;
     const key = findingKey(finding);
@@ -451,12 +460,15 @@ function LoadedWorkspace({ skill, onDeleted }: { skill: SkillDocument; onDeleted
               label={`Editing ${skill.name}`}
               isVisible={mode === 'edit'}
               highlights={highlights}
+              findingActions={{ onApply: (finding) => finding.fix && applyWithNotice([finding.fix]), onSuggest: (finding) => void runSuggest(finding), onRewrite: rewriteWithPrompt }}
               onChange={handleDraftChange}
               onSelectionChange={setSelection}
               viewRef={viewRef}
             />
             {mode === 'preview' && <MarkdownPreview content={deferredDraft} />}
-            {mode === 'edit' && <PromptBar documentText={draft} editor={editorActions} />}
+            {mode === 'edit' && (
+              <PromptBar documentText={draft} editor={editorActions} hasSelection={selection !== null} focusRequest={promptFocus} />
+            )}
           </div>
           <SelectionAssistant
             selection={selection}

@@ -6,7 +6,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react
 import { findingKey, type Finding, type Severity, type TextFix } from '@/lib/analysis';
 import { cn } from '@/lib/utils';
 
-const SEVERITY: Record<Severity, { label: string; icon: LucideIcon; tone: string }> = {
+export const SEVERITY: Record<Severity, { label: string; icon: LucideIcon; tone: string }> = {
   error: { label: 'Must fix', icon: CircleAlert, tone: 'text-destructive' },
   warning: { label: 'Should fix', icon: TriangleAlert, tone: 'text-warning' },
   suggestion: { label: 'Suggestion', icon: Lightbulb, tone: 'text-muted-foreground' },
@@ -15,7 +15,7 @@ const SEVERITY: Record<Severity, { label: string; icon: LucideIcon; tone: string
 const SPLIT_RULES = new Set(['skill-length', 'long-document']);
 
 // The name stays as the author wrote it, so its findings never get a rewrite.
-const canSuggest = (finding: Finding) =>
+export const canSuggest = (finding: Finding) =>
   !finding.fix && finding.from !== undefined && !SPLIT_RULES.has(finding.rule) && !finding.rule.startsWith('fm-name');
 
 function sourceLine(finding: Finding): string | null {
@@ -26,7 +26,7 @@ function sourceLine(finding: Finding): string | null {
 interface FindingsListProps {
   findings: Finding[];
   onShow: (finding: Finding) => void;
-  onApply: (fix: TextFix) => void;
+  onApply: (fixes: TextFix[]) => void;
   onDismiss: (finding: Finding) => void;
   /** Offered on findings that ask to move detail into reference files. */
   split?: { running: boolean; onRun: () => void };
@@ -96,8 +96,13 @@ export function FindingsList({ findings, onShow, onApply, onDismiss, split, sugg
               </Collapsible>
               <div className="flex flex-wrap gap-1.5">
                 {finding.fix && (
-                  <Button data-size="sm" data-variant="solid" onClick={() => onApply(finding.fix!)}>
+                  <Button data-size="sm" data-variant="solid" onClick={() => onApply([finding.fix!])}>
                     {finding.fix.label}
+                  </Button>
+                )}
+                {finding.fixes && finding.fixes.length > 0 && (
+                  <Button data-size="sm" data-variant="solid" onClick={() => onApply(finding.fixes!)}>
+                    Replace {finding.fixes.length} dashes
                   </Button>
                 )}
                 {split && SPLIT_RULES.has(finding.rule) && (
