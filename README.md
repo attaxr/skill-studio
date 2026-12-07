@@ -177,19 +177,21 @@ Agents can lint, fix, import and export skills through the MCP server at `/api/m
    | Cursor | [`.cursor/mcp.json`](.cursor/mcp.json) | Turn the server on in **Settings → MCP**. |
    | Gemini CLI | [`.gemini/settings.json`](.gemini/settings.json) | Run `/mcp` to check it. |
 
-   > [!NOTE]
-   > The configs point at `http://localhost:3000`, the `pnpm dev` and Docker default. If the app runs somewhere else, change the URL in the config.
-
-   To use the server from another project, copy the matching config file into that project. In Claude Code, you can instead add the server once for all projects:
-
-   ```bash
-   claude mcp add --scope user --transport http skill-studio http://localhost:3000/api/mcp --header "Authorization: Bearer $SKILL_STUDIO_MCP_TOKEN"
-   ```
-
-   > [!WARNING]
-   > This command writes the token value into your user config (`~/.claude.json`). Run it again when you change the token.
-
 4. Optional: copy [`apps/web/skills/skill-studio-mcp`](apps/web/skills/skill-studio-mcp) into your agent's skills folder, for example `.claude/skills/` for Claude Code. The skill teaches the find, lint, fix and report workflow. Before a fix run, it asks which report format you want: HTML, JSON or Markdown.
+
+> [!NOTE]
+> The configs point at `http://localhost:3000`, the `pnpm dev` and Docker default. If the app runs somewhere else, change the URL in the config.
+
+### Use the server from another project
+
+To use the server from another project, copy the matching config file into that project. In Claude Code, you can instead add the server once for all projects:
+
+```bash
+claude mcp add --scope user --transport http skill-studio http://localhost:3000/api/mcp --header "Authorization: Bearer $SKILL_STUDIO_MCP_TOKEN"
+```
+
+> [!WARNING]
+> This command writes the token value into your user config (`~/.claude.json`). Run it again when you change the token.
 
 ### Tools
 
