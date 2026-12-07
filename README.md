@@ -166,29 +166,51 @@ Agents can lint, fix, import and export skills through the MCP server at `/api/m
    $env:SKILL_STUDIO_MCP_TOKEN = '<token>'      # Windows PowerShell
    ```
 
-3. Open the repository in your agent. Each one picks up its project config:
+3. Open the repository in your agent. Each one reads its own project config, and every config reads the token from `SKILL_STUDIO_MCP_TOKEN`:
 
-   | Agent | Config file | Notes |
+   | Agent | Config file | First run |
    | --- | --- | --- |
-   | Claude Code | [`.mcp.json`](.mcp.json) | Approve the project server when asked, then check it with `/mcp`. |
-   | VS Code (Copilot) | [`.mcp.json`](.mcp.json) | VS Code also reads the workspace-root `.mcp.json`. |
-   | Codex | [`.codex/config.toml`](.codex/config.toml) | Loads only after you trust the project. |
-   | opencode | [`opencode.json`](opencode.json) | |
+   | Claude Code | [`.mcp.json`](.mcp.json) | Approve the project server when asked, then run `/mcp` to check it. |
+   | VS Code (Copilot) | [`.mcp.json`](.mcp.json) | Reads the same workspace-root file. To change the header, edit the JSON: the settings form rejects `${...}` references. |
+   | Codex | [`.codex/config.toml`](.codex/config.toml) | Trust the project, or Codex skips its config. |
+   | opencode | [`opencode.json`](opencode.json) | Nothing to do. Run `opencode mcp list` to check it. |
    | Cursor | [`.cursor/mcp.json`](.cursor/mcp.json) | Turn the server on in **Settings → MCP**. |
-   | Gemini CLI | [`.gemini/settings.json`](.gemini/settings.json) | Check it with `/mcp`. |
-
-   To use the server from another project, copy the matching file there. Claude Code can also add it for every project:
-
-   ```bash
-   claude mcp add --scope user --transport http skill-studio http://localhost:3000/api/mcp --header "Authorization: Bearer <token>"
-   ```
+   | Gemini CLI | [`.gemini/settings.json`](.gemini/settings.json) | Run `/mcp` to check it. |
 
    > [!NOTE]
-   > The configs point at `http://localhost:3000`, the `pnpm dev` and Docker default. Change the URL if the app runs somewhere else.
+   > The configs point at `http://localhost:3000`, the `pnpm dev` and Docker default. If the app runs somewhere else, change the URL in the config.
 
-4. Install `apps/web/skills/skill-studio-mcp` as a skill in your agent. It teaches the lint, fix and report workflow, and has the agent ask which report format you want (HTML, JSON or Markdown) before a fix run.
+   To use the server from another project, copy the matching config file into that project. In Claude Code, you can instead add the server once for all projects:
 
-Tools: `find_skills`, `read_skill`, `lint_skills`, `check_grammar`, `fix_skills` (bulk Fix all), `build_report`, `rewrite_passage`, `split_skill`, `dismiss_finding`, `write_skill`, `write_skill_file`, `import_skills`, `export_skills` and `restore_skill_version`. The AI tools use the provider set in Settings.
+   ```bash
+   claude mcp add --scope user --transport http skill-studio http://localhost:3000/api/mcp --header "Authorization: Bearer $SKILL_STUDIO_MCP_TOKEN"
+   ```
+
+   > [!WARNING]
+   > This command writes the token value into your user config (`~/.claude.json`). Run it again when you change the token.
+
+4. Optional: copy [`apps/web/skills/skill-studio-mcp`](apps/web/skills/skill-studio-mcp) into your agent's skills folder, for example `.claude/skills/` for Claude Code. The skill teaches the find, lint, fix and report workflow. Before a fix run, it asks which report format you want: HTML, JSON or Markdown.
+
+### Tools
+
+The tools marked **AI** use the AI provider set in **Settings**. The other tools run only the built-in rules.
+
+| Group | Tool | What it does | AI |
+| --- | --- | --- | --- |
+| Find and read | `find_skills` | List or search the library, optionally ranked by score. Returns the ids that the other tools take. | |
+| | `read_skill` | Get a skill's `SKILL.md`, its bundled files and, optionally, its saved versions. | |
+| Check | `lint_skills` | Score skills and list each open finding, with whether a built-in fix exists. Also lints unsaved `SKILL.md` text. | Optional |
+| | `check_grammar` | Run the grammar, wording and AI-phrasing rules on any text, such as a description or a draft. | |
+| | `dismiss_finding` | Mark a finding as a false positive, or restore all dismissed findings. | |
+| Fix and edit | `fix_skills` | Fix all on one or many skills: the rule fixes first, then AI fixes for what the rules miss. Can preview without saving. | Optional |
+| | `rewrite_passage` | Improve, clarify, shorten, expand or rewrite one passage. | Yes |
+| | `split_skill` | Move long sections into `references/` files to fix the skill-length findings. | Yes |
+| | `write_skill` | Create a skill, or save a new version of one. | |
+| | `write_skill_file` | Create, replace or delete a file under `references/`, `scripts/` or `assets/`. | |
+| | `restore_skill_version` | Restore an earlier version, for example to undo a fix run. | |
+| Import and report | `import_skills` | Import `SKILL.md` files, a ZIP archive or a GitHub repository. | |
+| | `export_skills` | Get skills with their bundled files, ready to write to a skills folder. | |
+| | `build_report` | Build a report of a fix run as HTML, JSON or Markdown. | |
 
 ![Claude Code connected to the skill-studio MCP server, listing its 14 tools grouped by find and read, check, fix and edit, and import and report](docs/screenshots/mcp-server.png)
 
