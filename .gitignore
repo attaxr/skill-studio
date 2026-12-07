@@ -32,3 +32,4 @@ worktrees
 
 # turborepo
 .turbo
+.convex
